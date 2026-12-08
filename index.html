@@ -148,7 +148,7 @@ details.hrow summary b{flex:0 0 auto}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const WORKERS = [
+let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
   {id:"w3", name:"作業者C（架空）"},
@@ -156,7 +156,7 @@ const WORKERS = [
   {id:"w5", name:"作業者E（架空）"},
 ];
 const KINDS = ["現場作業","現場視察","倉庫整理","その他"];
-const CONTRACTORS = [
+let CONTRACTORS = [
   {id:"c1", name:"第一建設"},
   {id:"c2", name:"第二工務店"},
   {id:"c3", name:"第三産業"},
@@ -165,11 +165,46 @@ const CONTRACTORS = [
 ];
 const MATERIAL_HINTS = ["フェンス（種類を書く）","基礎","架空材料X","架空材料Y"];
 // 作業内容の選択肢（架空。本番の一覧はあとで差し替える）
-const TASKS = ["フェンス設置","基礎工事","撤去","補修","清掃・片付け","その他"];
+let TASKS = ["フェンス設置","基礎工事","撤去","補修","清掃・片付け","その他"];
 const UNITS = ["","本","枚","個","m","㎡","袋","式"];
 
 const KEY_DRAFTS = "nippo-test.drafts.v1";
 const KEY_SENT = "nippo-test.sent.v1";
+const KEY_MASTER = "nippo-test.master.v1";   // スプシ「マスター」表から最後に読んだ一覧（電波がないとき用）
+
+// ---- スプシの「マスター」表で、選択肢を置きかえる ----
+// 名前で選ぶので、id は "n:名前"。表から消えた名前でも、下書きの中では名前のまま残る
+let masterInfo = null;   // {at, counts} 最後に読みこんだ時刻
+function applyMaster(m){
+  if (!m) return;
+  const clean = (arr) => Array.isArray(arr) ? [...new Set(arr.map(x=>String(x).trim().slice(0,40)).filter(Boolean))] : [];
+  const w = clean(m.workers), c = clean(m.contractors), t = clean(m.tasks).filter(x=>x!=="その他");
+  if (w.length) WORKERS = w.map(n=>({id:"n:"+n, name:n}));
+  if (c.length) CONTRACTORS = [...c.map(n=>({id:"n:"+n, name:n})), {id:"other", name:"その他（入力）"}, {id:"none", name:"該当なし"}];
+  if (t.length) TASKS = [...t, "その他"];
+}
+(function(){
+  try { const s = JSON.parse(localStorage.getItem(KEY_MASTER)||"null"); if (s && s.master){ applyMaster(s.master); masterInfo = s; } } catch(e){}
+})();
+async function loadMaster(manual){
+  const ep = getEndpoint(); if (!ep) { if (manual) alert("送り先が入っていないので、読みこめません。"); return; }
+  try {
+    const r = await fetchWithTimeout(ep + "?master=1", {method:"GET"}, 20000);
+    const j = await r.json();
+    if (!j || j.ok !== true || !j.master) throw new Error((j && j.error) || "返事の形がちがいます");
+    const m = j.master;
+    const s = {master:m, at:Date.now(), counts:[0,0,0]};
+    applyMaster(m);
+    const cnt = (a,skip) => new Set((a||[]).map(x=>String(x).trim()).filter(x=>x && x!==skip)).size;
+    s.counts = [cnt(m.workers), cnt(m.contractors), cnt(m.tasks,"その他")];
+    try { localStorage.setItem(KEY_MASTER, JSON.stringify(s)); } catch(e){}
+    masterInfo = s;
+    if (screen==="home") render();
+    if (manual) alert(`マスター表を読みこみました。\n作業者 ${s.counts[0]}人・元請 ${s.counts[1]}社・作業内容 ${s.counts[2]}個`);
+  } catch(e){
+    if (manual) alert("マスター表を読みこめませんでした。前に読んだ一覧のまま使います。\n" + e.message);
+  }
+}
 
 // ---- 保存領域が使えるか、最初に確かめる ----
 let storageOK = false;
@@ -267,7 +302,8 @@ const fmtTime = (ts) => {
   const d = new Date(ts);
   return `${d.getHours()}:${String(d.getMinutes()).padStart(2,"0")}`;
 };
-const workerName = (id) => (WORKERS.find(w=>w.id===id)||{name:"?"}).name;
+const workerName = (id) => (WORKERS.find(w=>w.id===id)||{name: String(id||"").startsWith("n:") ? id.slice(2) : "?"}).name;
+const contractorName = (id, fallback) => (CONTRACTORS.find(x=>x.id===id)||{name: String(id||"").startsWith("n:") ? id.slice(2) : fallback}).name;
 
 function newActivity(){
   return {id:uid("a"), kind:"現場作業", contractor:"", contractorOther:"", site:"", content:"",
@@ -370,6 +406,12 @@ function renderHome(){
       }},"送り先を保存"),
       el("button",{class:"btn",disabled:!ep,onclick:testEndpoint},"つながるか確認")),
     el("div",{class:"small",style:"margin-top:4px"}, ep ? "いまの送信先：テスト用スプレッドシート" : "いまの送信先：なし（模擬送信。どこにも届きません）"),
+    el("div",{class:"lab sec"},"名前の一覧（スプシの「マスター」表）"),
+    el("div",{class:"small"}, masterInfo
+      ? `最後に読みこんだ時刻：${new Date(masterInfo.at).getMonth()+1}/${new Date(masterInfo.at).getDate()} ${fmtTime(masterInfo.at)}（作業者 ${masterInfo.counts[0]}人・元請 ${masterInfo.counts[1]}社・作業内容 ${masterInfo.counts[2]}個）`
+      : "まだ読みこんでいません（いまは架空の名前です）"),
+    el("div",{class:"small"},"アプリを開くたびに自動で読みこみます。表が空の列は、架空の名前のままです。"),
+    el("button",{class:"btn",style:"margin-top:6px",disabled:!ep,onclick:()=>loadMaster(true)},"いま読みこむ"),
     el("label",{class:"check",style:"margin-top:6px"}, el("input",{type:"checkbox",checked:simulateFail,onchange:(e)=>{simulateFail=e.target.checked;}}),"送信を「失敗」にしてためす"),
     el("div",{class:"small"},"失敗したときに下書きが消えないかを確かめるためのスイッチです。"));
   app.append(t);
@@ -423,7 +465,7 @@ function renderHistory(){
 function snapshot(d){
   return {rep: d.rep ? shortName(d.rep) : "", notes: d.notes,
     sites: d.activities.map(a=>({
-      contractor: a.contractor==="other" ? a.contractorOther : (CONTRACTORS.find(x=>x.id===a.contractor)||{name:""}).name,
+      contractor: a.contractor==="other" ? a.contractorOther : contractorName(a.contractor,""),
       site: a.site, content: a.content,
       workers: a.workers.map(w=>{const t=effective(a,w); return `${shortName(w)}　${t.start?tLabel(t.start):"?"}〜${t.end?tLabel(t.end):"?"}`;}),
       materials: a.materials.filter(m=>m.name.trim()).map(m=>`${m.name}${m.spec?"／"+m.spec:""}　${m.qty===""?"数量不明":m.qty+(m.unit||"")}`),
@@ -437,7 +479,8 @@ function renderEdit(){
   const d = cur;
   // 日付と代表者を1行に
   const repSel = el("select",{onchange:(e)=>{d.rep=e.target.value; schedule(); render();}},
-    el("option",{value:""},"えらぶ"), WORKERS.map(w=>el("option",{value:w.id},shortName(w.id))));
+    el("option",{value:""},"えらぶ"), WORKERS.map(w=>el("option",{value:w.id},shortName(w.id))),
+    (d.rep && !WORKERS.some(w=>w.id===d.rep)) ? el("option",{value:d.rep},shortName(d.rep)) : null);
   repSel.value = d.rep;
   app.append(el("div",{class:"card tight"},
     el("button",{class:"btn ghost",style:"min-height:32px;padding:0",onclick:()=>{persist(); go("home");}},"← 一覧へ"),
@@ -492,7 +535,9 @@ function activityCard(a, i){
   // ① 元請・現場名（1行に横並び）
   const sel = el("select",{onchange:(e)=>{a.contractor=e.target.value; schedule(); render();}},
     el("option",{value:""},"えらぶ"),
-    CONTRACTORS.map(x=>el("option",{value:x.id},x.name)));
+    CONTRACTORS.map(x=>el("option",{value:x.id},x.name)),
+    // マスター表から消えた元請でも、この下書きでは名前のまま残す
+    (a.contractor && !CONTRACTORS.some(x=>x.id===a.contractor)) ? el("option",{value:a.contractor},contractorName(a.contractor,"?")) : null);
   sel.value = a.contractor;
   c.append(el("div",{class:"grid2"},
     el("div",{}, el("div",{class:"lab"},"元請"), sel),
@@ -693,7 +738,7 @@ function renderConfirm(){
     el("tr",{}, el("td",{},"代表者"), el("td",{}, d.rep?workerName(d.rep):"—")));
   app.append(el("div",{class:"card"}, top));
   d.activities.forEach((a,i)=>{
-    const ctr = a.contractor==="other" ? a.contractorOther : (CONTRACTORS.find(x=>x.id===a.contractor)||{name:"—"}).name;
+    const ctr = a.contractor==="other" ? a.contractorOther : contractorName(a.contractor,"—");
     const t = el("table",{class:"sum"},
       el("tr",{}, el("td",{},"元請"), el("td",{}, ctr||"—")),
       el("tr",{}, el("td",{},"現場"), el("td",{}, a.site||"—")),
@@ -720,7 +765,7 @@ function fetchWithTimeout(url, opt, ms){
 function buildPayload(d){
   const rows = [];
   d.activities.forEach((a,i)=>{
-    const ctr = a.contractor==="other" ? a.contractorOther : (CONTRACTORS.find(x=>x.id===a.contractor)||{name:""}).name;
+    const ctr = a.contractor==="other" ? a.contractorOther : contractorName(a.contractor,"");
     const mats = a.materials.filter(m=>m.name.trim()).map(m=>`${m.name}${m.spec?"／"+m.spec:""} ${m.qty===""?"数量不明":m.qty+(m.unit||"")}`).join("、");
     for (const w of a.workers){
       const t = effective(a, w);
@@ -825,6 +870,7 @@ function renderBar(){
 })();
 
 render();
+loadMaster(false);   // 開くたびにマスター表を読みにいく（失敗したら前の一覧のまま）
 </script>
 </body>
 </html>
