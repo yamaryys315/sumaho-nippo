@@ -175,6 +175,16 @@ const KEY_MASTER = "nippo-test.master.v1";   // スプシ「マスター」表�
 // ---- スプシの「マスター」表で、選択肢を置きかえる ----
 // 名前で選ぶので、id は "n:名前"。表から消えた名前でも、下書きの中では名前のまま残る
 let masterInfo = null;   // {at, counts} 最後に読みこんだ時刻
+const DEFAULT_LISTS = {w: WORKERS, c: CONTRACTORS, t: TASKS};   // 架空の一覧（もとに戻す用）
+const KEY_PASS = "nippo-test.pass.v1";   // 合言葉（このスマホの中にだけ覚える。プログラムには書かない）
+const getPass = () => { try { return localStorage.getItem(KEY_PASS) || ""; } catch(e){ return ""; } };
+let needPass = false;    // スプシから「合言葉がちがう」と言われたら true → 合言葉の画面を出す
+// 合言葉がちがう／変わったとき：覚えていた合言葉と名前の一覧を、このスマホから消す
+function lockOut(){
+  needPass = true;
+  try { localStorage.removeItem(KEY_PASS); localStorage.removeItem(KEY_MASTER); } catch(e){}
+  WORKERS = DEFAULT_LISTS.w; CONTRACTORS = DEFAULT_LISTS.c; TASKS = DEFAULT_LISTS.t; masterInfo = null;
+}
 function applyMaster(m){
   if (!m) return;
   const clean = (arr) => Array.isArray(arr) ? [...new Set(arr.map(x=>String(x).trim().slice(0,40)).filter(Boolean))] : [];
@@ -189,9 +199,11 @@ function applyMaster(m){
 async function loadMaster(manual){
   const ep = getEndpoint(); if (!ep) { if (manual) alert("送り先が入っていないので、読みこめません。"); return; }
   try {
-    const r = await fetchWithTimeout(ep + "?master=1", {method:"GET"}, 20000);
+    const r = await fetchWithTimeout(ep + "?master=1&pass=" + encodeURIComponent(getPass()), {method:"GET"}, 20000);
     const j = await r.json();
+    if (j && j.needPass){ lockOut(); if (screen!=="edit" && screen!=="confirm") go("lock"); return false; }
     if (!j || j.ok !== true || !j.master) throw new Error((j && j.error) || "返事の形がちがいます");
+    needPass = false;
     const m = j.master;
     const s = {master:m, at:Date.now(), counts:[0,0,0]};
     applyMaster(m);
@@ -201,8 +213,10 @@ async function loadMaster(manual){
     masterInfo = s;
     if (screen==="home") render();
     if (manual) alert(`マスター表を読みこみました。\n作業者 ${s.counts[0]}人・元請 ${s.counts[1]}社・作業内容 ${s.counts[2]}個`);
+    return true;
   } catch(e){
     if (manual) alert("マスター表を読みこめませんでした。前に読んだ一覧のまま使います。\n" + e.message);
+    return null;   // 電波がないなど。合言葉のせいではない
   }
 }
 
@@ -350,10 +364,31 @@ function render(){
   app.replaceChildren();
   app.append(el("div",{class:"banner"}, getEndpoint() ? "試作品です。名前・会社名は架空。送信はテスト用スプレッドシートに届きます（会社のものではありません）。" : "これは試作品です。名前・会社名はすべて架空です。送信しても会社には届きません。"));
   if (!storageOK) app.append(el("div",{class:"banner warn"},"このブラウザでは下書きを保存できません。プライベートモードやLINEの中のブラウザでは保存できないことがあります。SafariかChromeで開き直してください。"));
+  if (screen==="home" && needPass) screen = "lock";   // 合言葉がちがうと言われたら、はじめの画面のかわりに合言葉の画面
+  if (screen==="lock") renderLock();
   if (screen==="home") renderHome();
   if (screen==="edit") renderEdit();
   if (screen==="confirm") renderConfirm();
   renderBar();
+}
+
+// ---- 合言葉の画面 ----
+function renderLock(){
+  const inp = el("input",{type:"text",autocomplete:"off",autocapitalize:"off",spellcheck:"false",placeholder:"合言葉"});
+  const btn = el("button",{class:"btn main wide big",onclick:async ()=>{
+    const v = inp.value.trim(); if (!v) { alert("合言葉を入れてください"); return; }
+    try { localStorage.setItem(KEY_PASS, v); } catch(e){ alert("このブラウザでは覚えておけません。SafariかChromeで開いてください。"); return; }
+    btn.disabled = true; btn.textContent = "たしかめています…";
+    const ok = await loadMaster(false);
+    if (ok === true){ go("home"); return; }
+    if (ok === false){ try { localStorage.removeItem(KEY_PASS); } catch(e){} alert("合言葉がちがいます。担当者に聞いてください。"); }
+    else { try { localStorage.removeItem(KEY_PASS); } catch(e){} alert("つながりませんでした。電波のよい所でもう一度入れてください。"); }
+    btn.disabled = false; btn.textContent = "入る";
+  }},"入る");
+  app.append(el("div",{class:"card"},
+    el("h2",{},"合言葉を入れてください"),
+    el("div",{class:"small",style:"margin-bottom:8px"},"担当者から聞いた合言葉です。1回入れれば、このスマホでは次から聞かれません。"),
+    inp, el("div",{style:"margin-top:10px"}, btn)));
 }
 
 // ---- ホーム：タブ（業務日報／履歴） ----
@@ -412,6 +447,10 @@ function renderHome(){
       : "まだ読みこんでいません（いまは架空の名前です）"),
     el("div",{class:"small"},"アプリを開くたびに自動で読みこみます。表が空の列は、架空の名前のままです。"),
     el("button",{class:"btn",style:"margin-top:6px",disabled:!ep,onclick:()=>loadMaster(true)},"いま読みこむ"),
+    el("div",{class:"lab sec"},"合言葉"),
+    el("div",{class:"small"}, getPass() ? "このスマホには合言葉が入っています。" : "このスマホには合言葉が入っていません（スプシ側でカギなしなら、そのまま使えます）。"),
+    el("div",{class:"small"},"合言葉は、スプシの「マスター」表のD2に書きます。変えると、全員もう一度入れることになります。"),
+    el("button",{class:"btn",style:"margin-top:6px",disabled:!ep,onclick:()=>{ try{ localStorage.removeItem(KEY_PASS); }catch(e){} go("lock"); }},"合言葉を入れ直す"),
     el("label",{class:"check",style:"margin-top:6px"}, el("input",{type:"checkbox",checked:simulateFail,onchange:(e)=>{simulateFail=e.target.checked;}}),"送信を「失敗」にしてためす"),
     el("div",{class:"small"},"失敗したときに下書きが消えないかを確かめるためのスイッチです。"));
   app.append(t);
@@ -773,7 +812,7 @@ function buildPayload(d){
                  start:t.start, end:t.end, materials:mats, photos:(a.photos||[]).length});
     }
   });
-  return {requestId:d.requestId, date:d.date, rep:workerName(d.rep), notes:d.notes, rows};
+  return {requestId:d.requestId, date:d.date, rep:workerName(d.rep), notes:d.notes, rows, pass:getPass()};
 }
 
 let sending = false;
@@ -797,6 +836,7 @@ async function send(){
       const r = await fetchWithTimeout(ep, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"},
                                             body: JSON.stringify(buildPayload(cur))}, 30000);
       const j = await r.json();
+      if (j && j.needPass){ lockOut(); return fail("合言葉が変わったか、ちがうため送れませんでした。\n「はじめの画面」にもどって、新しい合言葉を入れてください。"); }
       if (!j || j.ok !== true || !j.receipt) return fail("送信できませんでした（受け口の返事：" + ((j && j.error) || "不明") + "）。");
       receipt = j.receipt; toSheet = true;
     } catch(e){
