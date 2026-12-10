@@ -67,6 +67,7 @@ table.sum td:first-child{color:var(--sub);white-space:nowrap;width:30%}
 .card.act .lab.sec{color:var(--sc)}
 .card.act .chip.on{background:var(--sc);border-color:var(--sc)}
 .card.tight{padding:12px}
+.hrow.fixed summary{text-decoration:line-through;color:var(--sub)}
 .jump{position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0 8px;margin:-4px 0 0}
 .jump .tabs{display:flex;margin:0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .jump .tabs::-webkit-scrollbar{display:none}
@@ -465,7 +466,7 @@ function renderHome(){
   for (const d of list){
     const acts = d.activities.filter(a=>a.site).map(a=>a.site).join("・") || "現場名まだ";
     c.append(el("div",{class:"sub draftitem"},
-      el("div",{}, el("b",{}, fmtDate(d.date)), el("div",{class:"small"}, acts),
+      el("div",{}, el("b",{}, fmtDate(d.date)), d.corrects ? el("div",{class:"small",style:"color:#1f6fb2"},`訂正（受付番号 ${d.correctsReceipt||"—"}）`) : null, el("div",{class:"small"}, acts),
         el("div",{class:"small"}, d.updatedAt ? `最後に保存 ${new Date(d.updatedAt).getMonth()+1}/${new Date(d.updatedAt).getDate()} ${fmtTime(d.updatedAt)}` : "")),
       el("div",{style:"display:flex;flex-direction:column;gap:6px;flex:0 0 auto"},
         el("button",{class:"btn main",onclick:()=>{cur=d; lastSaved=d.updatedAt; go("edit");}},"続きを書く"),
@@ -517,12 +518,30 @@ async function testEndpoint(){
   } catch(e){ alert("つながりませんでした。\nアドレスと、公開の設定（アクセスできるユーザー：全員）を見直してください。\n" + e.message); }
 }
 
+// 送った日報を、あとで「直して出し直す」ために写しを残す（写真はスマホから消えるので入れない）
+function draftCopy(d){
+  const c = JSON.parse(JSON.stringify(d));
+  c.activities.forEach(a=>{ a.photos = []; });
+  return c;
+}
+// 履歴から「直して出し直す」：前の内容を写した新しい下書きを作る。送るとスプシの前の行に取り消し線
+function startCorrection(oldReq){
+  const s = loadAll(KEY_SENT)[oldReq]; if (!s || !s.draft) return;
+  drafts = freshDrafts();
+  const already = Object.values(drafts).find(x=>x.corrects===oldReq);
+  if (already){ cur = already; lastSaved = already.updatedAt; go("edit"); return; }
+  const d = JSON.parse(JSON.stringify(s.draft));
+  d.id = uid("d"); d.requestId = uid("req"); d.createdAt = Date.now(); d.updatedAt = null;
+  d.corrects = oldReq; d.correctsReceipt = s.receipt;
+  d.activities.forEach(a=>{ a.photos = []; });
+  cur = d; persist(); go("edit");
+}
 function renderHistory(){
   const sent = loadAll(KEY_SENT);
   const sl = Object.values(sent).sort((a,b)=>b.at-a.at);
   const c = el("div",{class:"card"}, el("h2",{},`送った日報（${sl.length}件）`),
     el("div",{class:"small"}, sl.length ? "押すと、送った内容が見られます。" : "まだ送った日報はありません。"));
-  for (const s of sl){
+  for (const [reqId, s] of Object.entries(sent).sort((a,b)=>b[1].at-a[1].at)){
     const sites = (s.sites && s.sites.length) ? s.sites.join("・") : "現場名なし";
     const body = el("div",{class:"hbody"});
     if (s.detail){
@@ -544,11 +563,14 @@ function renderHistory(){
     }
     body.append(el("div",{class:"small",style:"margin-top:6px"},
       `受付番号 ${s.receipt}　送信 ${new Date(s.at).getMonth()+1}/${new Date(s.at).getDate()} ${fmtTime(s.at)}　${s.toSheet?"スプシに届いた":"模擬送信"}`));
-    c.append(el("details",{class:"hrow"},
-      el("summary",{}, el("b",{}, fmtDate(s.date)), el("span",{class:"hsites"}, sites)),
+    if (s.corrects) body.append(el("div",{class:"small",style:"color:#1f6fb2"}, `この日報は、受付番号 ${s.correctsReceipt||"—"} の訂正です。`));
+    if (s.fixedBy) body.append(el("div",{class:"small",style:"color:#c0392b"}, `訂正ずみ → 受付番号 ${s.fixedBy}（スプシでは取り消し線が引かれています）`));
+    else if (s.draft && s.toSheet) body.append(el("button",{class:"btn wide",style:"margin-top:8px",onclick:()=>startCorrection(reqId)},"✎ 直して出し直す"));
+    c.append(el("details",{class:"hrow"+(s.fixedBy?" fixed":"")},
+      el("summary",{}, el("b",{}, fmtDate(s.date)), el("span",{class:"hsites"}, (s.fixedBy?"［訂正ずみ］":"")+(s.corrects?"［訂正］":"")+sites)),
       body));
   }
-  c.append(el("div",{class:"small",style:"margin-top:8px"},"送った後の直しは、担当者さんに連絡してください。"));
+  c.append(el("div",{class:"small",style:"margin-top:8px"},"まちがいに気づいたら、日報を開いて「直して出し直す」を押してください。送ると、スプシの前の行に取り消し線が引かれます。"));
   app.append(c);
 }
 
@@ -616,6 +638,8 @@ function renderEdit(){
   app.append(el("div",{class:"jump"}, el("div",{class:"tabs"},
     secs.map(([id,label,cls])=>el("button",{type:"button","data-jump":id,class:"tab "+(cls||"plain"),onclick:()=>{markJump(id); jumpTo(id);}},label)))));
   setTimeout(()=>markJump(currentSec()),0);
+  if (d.corrects) app.append(el("div",{class:"banner",style:"border-color:#7fb3e0;background:#eaf3fb"},
+    `受付番号 ${d.correctsReceipt||"—"} の訂正です。送ると、スプシの前の行に取り消し線が引かれ、この内容が新しく入ります。写真は入れ直してください。`));
   app.append(el("div",{class:"card tight headcard jumpto",id:"sec-top"},
     el("button",{class:"btn ghost",style:"min-height:32px;padding:0",onclick:()=>{persist(); go("home");}},"← 一覧へ"),
     el("div",{class:"line"}, el("div",{class:"lab"},"日付"),
@@ -944,7 +968,8 @@ function buildPayload(d){
                  start:t.start, end:t.end, materials:mats, photos:(a.photos||[]).length});
     }
   });
-  return {requestId:d.requestId, date:d.date, rep:workerName(d.rep), notes:d.notes, rows, pass:getPass()};
+  return {requestId:d.requestId, date:d.date, rep:workerName(d.rep), notes:d.notes, rows, pass:getPass(),
+          corrects:d.corrects||"", correctsReceipt:d.correctsReceipt||""};
 }
 
 let sending = false;
@@ -980,7 +1005,9 @@ async function send(){
     receipt = sent[cur.requestId] ? sent[cur.requestId].receipt : "TEST-" + Math.random().toString(36).slice(2,8).toUpperCase();
   }
   sent[cur.requestId] = {receipt, date:cur.date, at:Date.now(), toSheet,
-    sites: cur.activities.map(a=>a.site).filter(Boolean), detail: snapshot(cur)};
+    sites: cur.activities.map(a=>a.site).filter(Boolean), detail: snapshot(cur),
+    draft: draftCopy(cur), corrects: cur.corrects||"", correctsReceipt: cur.correctsReceipt||""};
+  if (cur.corrects && sent[cur.corrects]) sent[cur.corrects].fixedBy = receipt;   // 前の日報に「訂正ずみ」の印
   saveAll(KEY_SENT, sent);   // 履歴の保存に失敗しても、送信そのものは届いている
 
   // 「受け付けた」と確認できてから下書きを消す
