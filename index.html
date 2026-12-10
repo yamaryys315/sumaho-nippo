@@ -657,13 +657,15 @@ const matText = (m) => {
   const w = worksText(m);
   return body ? `${body}${w?"（"+w+"）":""}` : w;
 };
+// その現場で作業した人：入力する人（代理でなければ）＋いっしょに作業した人
+const siteWorkers = (d, a) => { const w = (!d.proxy && d.rep) ? [d.rep, ...a.workers.filter(x=>x!==d.rep)] : [...a.workers]; return w; };
 // 履歴に残す中身（写真は枚数だけ）
 function snapshot(d){
   return {rep: d.rep ? shortName(d.rep) : "", notes: d.notes,
     sites: d.activities.map(a=>({
       contractor: a.contractor==="other" ? a.contractorOther : contractorName(a.contractor,""),
       site: a.site,
-      workers: a.workers.map(w=>{const t=effective(a,w); return `${shortName(w)}　${t.start?tLabel(t.start):"?"}〜${t.end?tLabel(t.end):"?"}`;}),
+      workers: siteWorkers(d,a).map(w=>{const t=effective(a,w); return `${shortName(w)}　${t.start?tLabel(t.start):"?"}〜${t.end?tLabel(t.end):"?"}`;}),
       materials: a.materials.filter(hasMat).map(matText),
       photos: (a.photos||[]).length}))};
 }
@@ -718,7 +720,10 @@ function renderEdit(){
   app.append(el("div",{class:"ebase jumpto",id:"sec-top"},
     el("div",{}, el("div",{class:"lab"},"日付"),
       el("input",{type:"date",value:d.date,oninput:(e)=>{d.date=e.target.value; schedule();}})),
-    el("div",{}, el("div",{class:"lab"},"入力する人"), repSel)));
+    el("div",{}, el("div",{class:"lab"},"入力する人"), repSel,
+      el("label",{class:"check",style:"min-height:30px;font-size:13px;color:var(--sub);gap:6px"},
+        el("input",{type:"checkbox",checked:!!d.proxy,style:"width:18px;height:18px",onchange:(e)=>{ d.proxy = e.target.checked; schedule(); render(); }}),
+        "代理で書く（自分は作業していない）"))));
 
   d.activities.forEach((a, i) => { const c = activityCard(a, i); const t = c.classList.contains("scard") ? c : c.querySelector(".scard"); t.id = "sec-a"+i; t.classList.add("jumpto"); app.append(c); });
 
@@ -799,7 +804,8 @@ function activityCard(a, i){
   }
 
   // ② いっしょに作業した人
-  c.append(el("div",{class:"lab sec"},"いっしょに作業した人", el("small",{},"全員えらぶ")));
+  c.append(el("div",{class:"lab sec"}, d.proxy ? "作業した人" : "いっしょに作業した人",
+    el("small",{}, d.proxy ? "全員えらぶ" : `${d.rep?shortName(d.rep)+"さんは自動で入ります・":""}ひとりならなし`)));
   c.append(el("div",{class:"chips small5"}, WORKERS.filter(w=>w.id!==d.rep).map(w =>
     el("button",{type:"button",class:"chip"+(a.workers.includes(w.id)?" on":""),onclick:()=>{
       if (a.workers.includes(w.id)){ a.workers = a.workers.filter(x=>x!==w.id); delete a.overrides[w.id]; }
@@ -810,12 +816,12 @@ function activityCard(a, i){
   // ③ 作業時間・作業内容
   c.append(el("div",{class:"lab sec"},"作業時間", el("small",{},"みんな同じ")));
   c.append(timePair(a, (k,v)=>{a[k]=v; schedule();}));
-  if (a.workers.length > 1 || a.diffTime){
+  if (siteWorkers(d,a).length > 1 || a.diffTime){
     c.append(el("label",{class:"check"},
       el("input",{type:"checkbox",checked:a.diffTime,onchange:(e)=>{a.diffTime=e.target.checked; if(!a.diffTime) a.overrides={}; schedule(); render();}}),
       "時間がちがう人がいる"));
     if (a.diffTime){
-      for (const wid of a.workers){
+      for (const wid of siteWorkers(d,a)){
         const ov = a.overrides[wid];
         const box = el("div",{class:"ov"});
         box.append(el("label",{class:"check"},
@@ -1029,8 +1035,8 @@ function validate(d){
     if (!a.contractor) errs.push(`${n}：元請会社をえらんでください（なければ「該当なし」）`);
     if (a.contractor==="other" && !a.contractorOther.trim()) errs.push(`${n}：元請会社の名前を入れてください`);
     if (!a.site.trim()) errs.push(`${n}：現場名・場所を入れてください`);
-    if (!a.workers.length) errs.push(`${n}：作業した人を1人以上えらんでください`);
-    for (const wid of a.workers){
+    if (!siteWorkers(d,a).length) errs.push(`${n}：作業した人を1人以上えらんでください${d.proxy?"（代理で書くとき）":""}`);
+    for (const wid of siteWorkers(d,a)){
       const t = effective(a, wid);
       if (!t.start || !t.end) { errs.push(`${n}：${workerName(wid)} の開始・終了時刻を入れてください`); continue; }
       if (t.end <= t.start) errs.push(`${n}：${workerName(wid)} の終了が開始より前になっています`);
@@ -1053,14 +1059,14 @@ function renderConfirm(){
   }
   const top = el("table",{class:"sum"},
     el("tr",{}, el("td",{},"日付"), el("td",{}, fmtDate(d.date))),
-    el("tr",{}, el("td",{},"代表者"), el("td",{}, d.rep?workerName(d.rep):"—")));
+    el("tr",{}, el("td",{},"入力した人"), el("td",{}, d.rep?workerName(d.rep)+(d.proxy?"（代理で記入）":""):"—")));
   app.append(el("div",{class:"card"}, top));
   d.activities.forEach((a,i)=>{
     const ctr = a.contractor==="other" ? a.contractorOther : contractorName(a.contractor,"—");
     const t = el("table",{class:"sum"},
       el("tr",{}, el("td",{},"元請"), el("td",{}, ctr||"—")),
       el("tr",{}, el("td",{},"現場"), el("td",{}, a.site||"—")),
-      el("tr",{}, el("td",{},"人と時間"), el("td",{}, a.workers.length ? a.workers.map(w=>{
+      el("tr",{}, el("td",{},"人と時間"), el("td",{}, siteWorkers(d,a).length ? siteWorkers(d,a).map(w=>{
         const t=effective(a,w); return el("div",{}, `${workerName(w)}　${t.start||"?"}〜${t.end||"?"}`);}) : "—")),
       el("tr",{}, el("td",{},"材料"), el("td",{}, a.materials.filter(hasMat).length ? a.materials.filter(hasMat).map(m=>el("div",{}, matText(m))) : "なし")),
       el("tr",{}, el("td",{},"写真"), el("td",{}, (a.photos||[]).length ?
@@ -1083,13 +1089,13 @@ function buildPayload(d){
   d.activities.forEach((a,i)=>{
     const ctr = a.contractor==="other" ? a.contractorOther : contractorName(a.contractor,"");
     const mats = a.materials.filter(hasMat).map(matText).join("、");
-    for (const w of a.workers){
+    for (const w of siteWorkers(d,a)){
       const t = effective(a, w);
       rows.push({siteNo:i+1, contractor:ctr, site:a.site, worker:workerName(w),
                  start:t.start, end:t.end, materials:mats, photos:(a.photos||[]).length});
     }
   });
-  return {requestId:d.requestId, date:d.date, rep:workerName(d.rep), notes:d.notes, rows, pass:getPass(),
+  return {requestId:d.requestId, date:d.date, rep:workerName(d.rep)+(d.proxy?"（代理）":""), notes:d.notes, rows, pass:getPass(),
           corrects:d.corrects||"", correctsReceipt:d.correctsReceipt||""};
 }
 
