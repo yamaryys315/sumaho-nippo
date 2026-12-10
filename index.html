@@ -163,9 +163,8 @@ let CONTRACTORS = [
   {id:"other", name:"その他（入力）"},
   {id:"none", name:"該当なし"},
 ];
-const MATERIAL_HINTS = ["フェンス（種類を書く）","基礎","架空材料X","架空材料Y"];
-// 作業内容の選択肢（架空。本番の一覧はあとで差し替える）
-let TASKS = ["フェンス設置","基礎工事","撤去","補修","清掃・片付け","その他"];
+// 材料の候補（架空。スプシ「マスター」のC列で置きかわる。一覧にないものは手で書ける）
+let MATERIALS = ["単管パイプ（架空）","フェンス（架空）","架空材料X","架空材料Y"];
 const UNITS = ["","本","枚","個","m","㎡","袋","式"];
 
 const KEY_DRAFTS = "nippo-test.drafts.v1";
@@ -175,7 +174,7 @@ const KEY_MASTER = "nippo-test.master.v1";   // スプシ「マスター」表�
 // ---- スプシの「マスター」表で、選択肢を置きかえる ----
 // 名前で選ぶので、id は "n:名前"。表から消えた名前でも、下書きの中では名前のまま残る
 let masterInfo = null;   // {at, counts} 最後に読みこんだ時刻
-const DEFAULT_LISTS = {w: WORKERS, c: CONTRACTORS, t: TASKS};   // 架空の一覧（もとに戻す用）
+const DEFAULT_LISTS = {w: WORKERS, c: CONTRACTORS, m: MATERIALS};   // 架空の一覧（もとに戻す用）
 const KEY_PASS = "nippo-test.pass.v1";   // 合言葉（このスマホの中にだけ覚える。プログラムには書かない）
 const getPass = () => { try { return localStorage.getItem(KEY_PASS) || ""; } catch(e){ return ""; } };
 let needPass = false;    // スプシから「合言葉がちがう」と言われたら true → 合言葉の画面を出す
@@ -183,15 +182,15 @@ let needPass = false;    // スプシから「合言葉がちがう」と言わ�
 function lockOut(){
   needPass = true;
   try { localStorage.removeItem(KEY_PASS); localStorage.removeItem(KEY_MASTER); } catch(e){}
-  WORKERS = DEFAULT_LISTS.w; CONTRACTORS = DEFAULT_LISTS.c; TASKS = DEFAULT_LISTS.t; masterInfo = null;
+  WORKERS = DEFAULT_LISTS.w; CONTRACTORS = DEFAULT_LISTS.c; MATERIALS = DEFAULT_LISTS.m; masterInfo = null;
 }
 function applyMaster(m){
   if (!m) return;
   const clean = (arr) => Array.isArray(arr) ? [...new Set(arr.map(x=>String(x).trim().slice(0,40)).filter(Boolean))] : [];
-  const w = clean(m.workers), c = clean(m.contractors), t = clean(m.tasks).filter(x=>x!=="その他");
+  const w = clean(m.workers), c = clean(m.contractors), mt = clean(m.materials);
   if (w.length) WORKERS = w.map(n=>({id:"n:"+n, name:n}));
   if (c.length) CONTRACTORS = [...c.map(n=>({id:"n:"+n, name:n})), {id:"other", name:"その他（入力）"}, {id:"none", name:"該当なし"}];
-  if (t.length) TASKS = [...t, "その他"];
+  if (mt.length) MATERIALS = mt;
 }
 (function(){
   try { const s = JSON.parse(localStorage.getItem(KEY_MASTER)||"null"); if (s && s.master){ applyMaster(s.master); masterInfo = s; } } catch(e){}
@@ -208,11 +207,11 @@ async function loadMaster(manual){
     const s = {master:m, at:Date.now(), counts:[0,0,0]};
     applyMaster(m);
     const cnt = (a,skip) => new Set((a||[]).map(x=>String(x).trim()).filter(x=>x && x!==skip)).size;
-    s.counts = [cnt(m.workers), cnt(m.contractors), cnt(m.tasks,"その他")];
+    s.counts = [cnt(m.workers), cnt(m.contractors), cnt(m.materials)];
     try { localStorage.setItem(KEY_MASTER, JSON.stringify(s)); } catch(e){}
     masterInfo = s;
     if (screen==="home") render();
-    if (manual) alert(`マスター表を読みこみました。\n作業者 ${s.counts[0]}人・元請 ${s.counts[1]}社・作業内容 ${s.counts[2]}個`);
+    if (manual) alert(`マスター表を読みこみました。\n作業者 ${s.counts[0]}人・元請 ${s.counts[1]}社・材料 ${s.counts[2]}個`);
     return true;
   } catch(e){
     if (manual) alert("マスター表を読みこめませんでした。前に読んだ一覧のまま使います。\n" + e.message);
@@ -362,7 +361,7 @@ function go(s){ screen = s; render(); window.scrollTo(0,0); }
 
 function render(){
   app.replaceChildren();
-  app.append(el("div",{class:"banner"}, getEndpoint() ? "試作品です。名前・会社名は架空。送信はテスト用スプレッドシートに届きます（会社のものではありません）。" : "これは試作品です。名前・会社名はすべて架空です。送信しても会社には届きません。"));
+  app.append(el("div",{class:"banner"}, getEndpoint() ? "試作版です。送った日報は、スプレッドシートに届きます。" : "これは試作品です。名前・会社名はすべて架空です。送信しても会社には届きません。"));
   if (!storageOK) app.append(el("div",{class:"banner warn"},"このブラウザでは下書きを保存できません。プライベートモードやLINEの中のブラウザでは保存できないことがあります。SafariかChromeで開き直してください。"));
   if (screen==="home" && needPass) screen = "lock";   // 合言葉がちがうと言われたら、はじめの画面のかわりに合言葉の画面
   if (screen==="lock") renderLock();
@@ -430,7 +429,7 @@ function renderHome(){
   const epInput = el("input",{type:"url",placeholder:"https://script.google.com/macros/s/…/exec",value:ep});
   const t = el("div",{class:"card"}, el("h2",{},"担当者用の設定"),
     el("div",{class:"small",style:"margin-bottom:6px"},"この欄は、担当者用のリンク（…/#kanri）で開いたときだけ出ます。入力する人には見えません。"),
-    el("div",{class:"lab"},"送り先（テスト用スプレッドシートの受け口）"),
+    el("div",{class:"lab"},"送り先（スプレッドシートの受け口）"),
     epInput,
     el("div",{class:"row",style:"margin-top:6px"},
       el("button",{class:"btn",onclick:()=>{
@@ -440,10 +439,10 @@ function renderHome(){
         alert(v ? "送り先を保存しました。これからはスプレッドシートに送ります。" : "送り先を消しました。送信は「模擬」にもどります。"); render();
       }},"送り先を保存"),
       el("button",{class:"btn",disabled:!ep,onclick:testEndpoint},"つながるか確認")),
-    el("div",{class:"small",style:"margin-top:4px"}, ep ? "いまの送信先：テスト用スプレッドシート" : "いまの送信先：なし（模擬送信。どこにも届きません）"),
+    el("div",{class:"small",style:"margin-top:4px"}, ep ? "いまの送信先：スプレッドシート" : "いまの送信先：なし（模擬送信。どこにも届きません）"),
     el("div",{class:"lab sec"},"名前の一覧（スプシの「マスター」表）"),
     el("div",{class:"small"}, masterInfo
-      ? `最後に読みこんだ時刻：${new Date(masterInfo.at).getMonth()+1}/${new Date(masterInfo.at).getDate()} ${fmtTime(masterInfo.at)}（作業者 ${masterInfo.counts[0]}人・元請 ${masterInfo.counts[1]}社・作業内容 ${masterInfo.counts[2]}個）`
+      ? `最後に読みこんだ時刻：${new Date(masterInfo.at).getMonth()+1}/${new Date(masterInfo.at).getDate()} ${fmtTime(masterInfo.at)}（作業者 ${masterInfo.counts[0]}人・元請 ${masterInfo.counts[1]}社・材料 ${masterInfo.counts[2]}個）`
       : "まだ読みこんでいません（いまは架空の名前です）"),
     el("div",{class:"small"},"アプリを開くたびに自動で読みこみます。表が空の列は、架空の名前のままです。"),
     el("button",{class:"btn",style:"margin-top:6px",disabled:!ep,onclick:()=>loadMaster(true)},"いま読みこむ"),
@@ -481,7 +480,7 @@ function renderHistory(){
           el("table",{class:"sum"},
             el("tr",{}, el("td",{},"元請"), el("td",{}, x.contractor||"—")),
             el("tr",{}, el("td",{},"現場"), el("td",{}, x.site||"—")),
-            el("tr",{}, el("td",{},"内容"), el("td",{style:"white-space:pre-wrap"}, x.content||"—")),
+            x.content ? el("tr",{}, el("td",{},"内容"), el("td",{style:"white-space:pre-wrap"}, x.content)) : null,
             el("tr",{}, el("td",{},"人と時間"), el("td",{}, x.workers.map(w=>el("div",{}, w)))),
             el("tr",{}, el("td",{},"材料"), el("td",{}, x.materials.length ? x.materials.map(m=>el("div",{},m)) : "なし")),
             el("tr",{}, el("td",{},"写真"), el("td",{}, x.photos ? `${x.photos}枚（このスマホには残っていません）` : "なし")))));
@@ -500,14 +499,16 @@ function renderHistory(){
   app.append(c);
 }
 
+// 材料1行を文にする：材料名／規格（作業内容） 数量
+const matText = (m) => `${m.name||"（名前なし）"}${m.spec?"／"+m.spec:""}${(m.work||"").trim()?"（"+m.work.trim()+"）":""} ${m.qty===""?"数量不明":m.qty+(m.unit||"")}`;
 // 履歴に残す中身（写真は枚数だけ）
 function snapshot(d){
   return {rep: d.rep ? shortName(d.rep) : "", notes: d.notes,
     sites: d.activities.map(a=>({
       contractor: a.contractor==="other" ? a.contractorOther : contractorName(a.contractor,""),
-      site: a.site, content: a.content,
+      site: a.site,
       workers: a.workers.map(w=>{const t=effective(a,w); return `${shortName(w)}　${t.start?tLabel(t.start):"?"}〜${t.end?tLabel(t.end):"?"}`;}),
-      materials: a.materials.filter(m=>m.name.trim()).map(m=>`${m.name}${m.spec?"／"+m.spec:""}　${m.qty===""?"数量不明":m.qty+(m.unit||"")}`),
+      materials: a.materials.filter(m=>m.name.trim()).map(matText),
       photos: (a.photos||[]).length}))};
 }
 
@@ -617,36 +618,27 @@ function activityCard(a, i){
       }
     }
   }
-  c.append(el("div",{class:"lab sec"},"作業内容（いくつでも）"));
-  c.append(el("div",{class:"chips small5"}, TASKS.map(t =>
-    el("button",{type:"button",class:"chip"+(a.tasks.includes(t)?" on":""),onclick:()=>{
-      a.tasks = a.tasks.includes(t) ? a.tasks.filter(x=>x!==t) : TASKS.filter(x=>x===t||a.tasks.includes(x));
-      syncContent(a); schedule(); render();
-    }}, t))));
-  if (a.tasks.includes("その他")){
-    c.append(el("textarea",{rows:"2",class:"short",style:"margin-top:6px",value:a.taskOther,placeholder:"その他の作業内容を書く",
-      oninput:(e)=>{a.taskOther=e.target.value; syncContent(a); schedule();}}));
-  }
-
-  // ④ 材料（1つの材料＝2行）
+  // ④ 材料（1つの材料＝3行：材料 → 規格・数量・単位 → 作業内容）
   c.append(el("div",{class:"lab sec"},"材料（わかる分だけでOK）"));
   a.materials.forEach((mt, j) => {
     const dl = "dl-"+mt.id;
     c.append(el("div",{class:"mat"},
       el("div",{class:"row"},
-        el("input",{type:"text",list:dl,placeholder:"材料名",value:mt.name,oninput:(e)=>{mt.name=e.target.value; schedule();}}),
+        el("input",{type:"text",list:dl,placeholder:"材料（えらぶ・書く）",value:mt.name,oninput:(e)=>{mt.name=e.target.value; schedule();}}),
         el("button",{class:"btn ghost danger",style:"flex:0 0 auto;min-height:40px;padding:4px 6px;font-size:14px",onclick:()=>{
-          if (!(mt.name||mt.spec||mt.qty) || confirm("この材料の行を削除しますか？")){ a.materials.splice(j,1); persist(); render(); }
+          if (!(mt.name||mt.spec||mt.qty||mt.work) || confirm("この材料の行を削除しますか？")){ a.materials.splice(j,1); persist(); render(); }
         }},"削除")),
-      el("datalist",{id:dl}, MATERIAL_HINTS.map(h=>el("option",{value:h}))),
+      el("datalist",{id:dl}, MATERIALS.map(h=>el("option",{value:h}))),
       el("div",{class:"grid3",style:"margin-top:6px"},
         el("input",{type:"text",placeholder:"規格",value:mt.spec,oninput:(e)=>{mt.spec=e.target.value; schedule();}}),
         el("input",{type:"number",inputmode:"decimal",min:"0",step:"any",placeholder:"数量",value:mt.qty,
           oninput:(e)=>{mt.qty=e.target.value; schedule();}}),
-        (()=>{const s=el("select",{onchange:(e)=>{mt.unit=e.target.value; schedule();}}, UNITS.map(u=>el("option",{value:u},u||"単位"))); s.value=mt.unit; return s;})())
+        (()=>{const s=el("select",{onchange:(e)=>{mt.unit=e.target.value; schedule();}}, UNITS.map(u=>el("option",{value:u},u||"単位"))); s.value=mt.unit; return s;})()),
+      el("input",{type:"text",style:"margin-top:6px",placeholder:"作業内容（例：足場の組立）",value:mt.work||"",
+        oninput:(e)=>{mt.work=e.target.value; schedule();}})
     ));
   });
-  c.append(el("button",{class:"btn wide",style:"min-height:42px;margin-top:4px",onclick:()=>{a.materials.push({id:uid("m"),name:"",spec:"",qty:"",unit:""}); persist(); render();}},"＋ 材料を追加"));
+  c.append(el("button",{class:"btn wide",style:"min-height:42px;margin-top:4px",onclick:()=>{a.materials.push({id:uid("m"),name:"",spec:"",qty:"",unit:"",work:""}); persist(); render();}},"＋ 材料を追加"));
 
   // ⑤ 現場の写真
   c.append(photoSection(a));
@@ -747,8 +739,6 @@ function validate(d){
     if (!a.contractor) errs.push(`${n}：元請会社をえらんでください（なければ「該当なし」）`);
     if (a.contractor==="other" && !a.contractorOther.trim()) errs.push(`${n}：元請会社の名前を入れてください`);
     if (!a.site.trim()) errs.push(`${n}：現場名・場所を入れてください`);
-    if (Array.isArray(a.tasks) && a.tasks.includes("その他") && !a.taskOther.trim()) errs.push(`${n}：「その他」の作業内容を書いてください`);
-    else if (!a.content.trim()) errs.push(`${n}：作業内容をえらんでください`);
     if (!a.workers.length) errs.push(`${n}：作業した人を1人以上えらんでください`);
     for (const wid of a.workers){
       const t = effective(a, wid);
@@ -757,7 +747,7 @@ function validate(d){
     }
     a.materials.forEach((m,j)=>{
       if (m.qty!=="" && (isNaN(Number(m.qty)) || Number(m.qty)<0)) errs.push(`${n}：材料${j+1}の数量は0以上の数にしてください`);
-      if (!m.name.trim() && (m.spec||m.qty)) errs.push(`${n}：材料${j+1}の材料名を入れてください（いらない行なら削除）`);
+      if (!m.name.trim() && (m.spec||m.qty||(m.work||"").trim())) errs.push(`${n}：材料${j+1}の材料名を入れてください（いらない行なら削除）`);
     });
   });
   return errs;
@@ -781,11 +771,9 @@ function renderConfirm(){
     const t = el("table",{class:"sum"},
       el("tr",{}, el("td",{},"元請"), el("td",{}, ctr||"—")),
       el("tr",{}, el("td",{},"現場"), el("td",{}, a.site||"—")),
-      el("tr",{}, el("td",{},"内容"), el("td",{style:"white-space:pre-wrap"}, a.content||"—")),
       el("tr",{}, el("td",{},"人と時間"), el("td",{}, a.workers.length ? a.workers.map(w=>{
         const t=effective(a,w); return el("div",{}, `${workerName(w)}　${t.start||"?"}〜${t.end||"?"}`);}) : "—")),
-      el("tr",{}, el("td",{},"材料"), el("td",{}, a.materials.length ? a.materials.map(m=>
-        el("div",{}, `${m.name||"（名前なし）"}${m.spec?"／"+m.spec:""}　${m.qty===""?"数量不明":m.qty+(m.unit||"")}`)) : "なし")),
+      el("tr",{}, el("td",{},"材料"), el("td",{}, a.materials.length ? a.materials.map(m=>el("div",{}, matText(m))) : "なし")),
       el("tr",{}, el("td",{},"写真"), el("td",{}, (a.photos||[]).length ?
         el("div",{class:"photos small"}, a.photos.map(p=>thumb(p.id))) : "なし")));
     app.append(el("div",{class:"card act site-c"+(i%4)}, el("h2",{},el("span",{class:"sitebadge"},`現場 ${i+1}`)), t));
@@ -805,10 +793,10 @@ function buildPayload(d){
   const rows = [];
   d.activities.forEach((a,i)=>{
     const ctr = a.contractor==="other" ? a.contractorOther : contractorName(a.contractor,"");
-    const mats = a.materials.filter(m=>m.name.trim()).map(m=>`${m.name}${m.spec?"／"+m.spec:""} ${m.qty===""?"数量不明":m.qty+(m.unit||"")}`).join("、");
+    const mats = a.materials.filter(m=>m.name.trim()).map(matText).join("、");
     for (const w of a.workers){
       const t = effective(a, w);
-      rows.push({siteNo:i+1, contractor:ctr, site:a.site, content:a.content, worker:workerName(w),
+      rows.push({siteNo:i+1, contractor:ctr, site:a.site, worker:workerName(w),
                  start:t.start, end:t.end, materials:mats, photos:(a.photos||[]).length});
     }
   });
@@ -859,7 +847,7 @@ async function send(){
   cur = null;
   screen = "done";
   app.replaceChildren(
-    el("div",{class:"banner"}, toSheet ? "テスト用スプレッドシートに届きました（会社のものではありません）。写真はまだ送っていません。" : "これは試作品です。どこにも届いていません（模擬送信）。"),
+    el("div",{class:"banner"}, toSheet ? "スプレッドシートに届きました。写真はまだ送っていません。" : "これは試作品です。どこにも届いていません（模擬送信）。"),
     el("div",{class:"card",style:"text-align:center"},
       el("h1",{}, toSheet ? "スプレッドシートに届きました" : "送信できました（模擬）"),
       el("div",{class:"small"},"受付番号"),
@@ -904,7 +892,7 @@ function renderBar(){
   history.replaceState(null, "", location.pathname + location.search);
   let v = ""; try { v = decodeURIComponent(m[1]).trim(); } catch(e){}
   if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(v)){ alert("送り先のアドレスの形がちがうので、入れませんでした。"); return; }
-  if (!confirm("このスマホの送り先を、テスト用スプレッドシートにしますか？\n\n" + v)) return;
+  if (!confirm("このスマホの送り先を、このスプレッドシートにしますか？\n\n" + v)) return;
   try { localStorage.setItem(KEY_ENDPOINT, v); alert("送り先を保存しました。これからはスプレッドシートに送ります。"); }
   catch(e){ alert("送り先を保存できませんでした。"); }
 })();
