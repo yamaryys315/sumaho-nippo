@@ -1507,7 +1507,8 @@ function renderBar(){
 
 // リンク（…/#ep=送り先）で開いたら、確認してから送り先を保存する。保存したらアドレスから消す
 (function(){
-  if (location.hash === "#miru"){
+  // 管理者画面：「?miru」（ホーム画面に追加しても消えない形）か「#miru」で開く
+  if (/[?&]miru\b/.test(location.search) || location.hash === "#miru"){
     // 「#miru」はアドレスに残す：このページをホーム画面に追加すると、アイコンから管理者画面が開く
     try { sessionStorage.setItem("nippo-test.miru","1"); } catch(e){}
     screen = "miru";
