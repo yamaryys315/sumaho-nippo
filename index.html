@@ -526,7 +526,7 @@ function renderHistory(){
 
 // 材料1行を文にする：材料名／規格（作業内容） 数量
 // 「フェンス（その他）」のように「その他」を含む材料を選ぶと、名前を書く欄が出る
-const isOtherMat = (name) => /その他/.test(name||"");
+const isOtherMat = (name) => /その他/.test(String(name||"").normalize("NFKC"));
 const otherBase = (name) => String(name||"").replace(/[（(]\s*(その他|入力)\s*[）)]/g,"").replace(/その他/g,"").trim();
 const matName = (m) => (isOtherMat(m.name) && (m.other||"").trim()) ? `${otherBase(m.name)}${otherBase(m.name)?"：":""}${m.other.trim()}` : m.name;
 // マスターにない物を手で書けるように、一覧の最後に「その他」を必ず出す（マスターに「その他」だけの行があればそれを使う）
@@ -535,7 +535,7 @@ const withOther = (list, label) => list.some(x=>BARE_OTHER.test(x)) ? list : [..
 // 分類の一覧（マスターのC列の順。最後に「その他」）と、分類ごとの材料
 const catList = () => { const cats=[]; MAT_CATS.forEach(([c])=>{ const k=c||"その他"; if (!cats.includes(k)) cats.push(k); }); if (!cats.includes("その他")) cats.push("その他"); return cats; };
 const matsOfCat = (cat) => MAT_CATS.filter(([c])=>(c||"その他")===cat).map(([,n])=>n);
-const isFenceCat = (cat) => /フェンス/.test(cat||"");
+const isFenceCat = (cat) => /フェンス/.test(String(cat||"").normalize("NFKC"));   // 半角の「ﾌｪﾝｽ」でもOK
 const worksText = (m) => [...(isFenceCat(m.cat) ? (m.works||[]) : []), (m.work||"").trim()].filter(Boolean).join("・");
 const unitText = (m) => (isOtherMat(m.unit) ? (m.unitOther||"").trim() : (m.unit||""));
 const specText = (m) => (isOtherMat(m.spec) ? (m.specOther||"").trim() : (m.spec||"").trim());
