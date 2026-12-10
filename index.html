@@ -557,7 +557,10 @@ const shortName = (id) => workerName(id).replace("（架空）","");
 function renderEdit(){
   const d = cur;
   // 日付と代表者を1行に
-  const repSel = el("select",{onchange:(e)=>{d.rep=e.target.value; schedule(); render();}},
+  const repSel = el("select",{onchange:(e)=>{d.rep=e.target.value;
+    // 入力する人は「いっしょに作業した人」に出さないので、えらんであったら外す
+    d.activities.forEach(a=>{ if (a.workers.includes(d.rep)){ a.workers=a.workers.filter(x=>x!==d.rep); delete a.overrides[d.rep]; } });
+    schedule(); render();}},
     el("option",{value:""},"えらぶ"), WORKERS.map(w=>el("option",{value:w.id},shortName(w.id))),
     (d.rep && !WORKERS.some(w=>w.id===d.rep)) ? el("option",{value:d.rep},shortName(d.rep)) : null);
   repSel.value = d.rep;
@@ -629,7 +632,7 @@ function activityCard(a, i){
 
   // ② いっしょに作業した人
   c.append(el("div",{class:"lab sec"},"いっしょに作業した人（全員えらぶ）"));
-  c.append(el("div",{class:"chips small5"}, WORKERS.map(w =>
+  c.append(el("div",{class:"chips small5"}, WORKERS.filter(w=>w.id!==d.rep).map(w =>
     el("button",{type:"button",class:"chip"+(a.workers.includes(w.id)?" on":""),onclick:()=>{
       if (a.workers.includes(w.id)){ a.workers = a.workers.filter(x=>x!==w.id); delete a.overrides[w.id]; }
       else a.workers.push(w.id);
