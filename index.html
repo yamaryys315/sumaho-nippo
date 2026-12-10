@@ -557,9 +557,12 @@ function renderLock(){
 
 // ---- ホーム：タブ（業務日報／履歴） ----
 let tab = "nippo";
-const KEY_ENDPOINT = "nippo-test.endpoint.v1";   // テスト用スプレッドシートの受け口URL（コードには書かない）
+const KEY_ENDPOINT = "nippo-test.endpoint.v1";   // 受け口URL（長いリンクで入れたもの）。なければ公開版は DEFAULT_ENDPOINT を使う
 const isKanri = () => { try { return sessionStorage.getItem("nippo-test.kanri") === "1"; } catch(e){ return false; } };
-const getEndpoint = () => { try { return localStorage.getItem(KEY_ENDPOINT) || ""; } catch(e){ return ""; } };
+// 会社の受け口（スプシ）。ホーム画面に追加したアイコンはSafariと別の保存場所になり、送り先を忘れてデモ画面になるため、公開版には最初から入れておく。
+// 送るのも見るのも合言葉が要るので、アドレスが見えても日報は読めない・書けない。Macでの試作（127.0.0.1）では使わない＝会社のスプシに試しの日報が届かない
+const DEFAULT_ENDPOINT = /\.github\.io$/.test(location.hostname) ? "https://script.google.com/macros/s/AKfycbxLHFFDG6iUDf0giaUHpHwAPzdV1rYise4VRxN57woC43tokQ4Y1qiSiXcAuV0l6K4s/exec" : "";
+const getEndpoint = () => { try { return localStorage.getItem(KEY_ENDPOINT) || DEFAULT_ENDPOINT; } catch(e){ return DEFAULT_ENDPOINT; } };
 
 function renderHome(){
   openAct = null; notesOpen = false; justDone = "";   // 次に日報を開いたら、いちばん下の現場を開いた状態から
@@ -1505,8 +1508,8 @@ function renderBar(){
 // リンク（…/#ep=送り先）で開いたら、確認してから送り先を保存する。保存したらアドレスから消す
 (function(){
   if (location.hash === "#miru"){
+    // 「#miru」はアドレスに残す：このページをホーム画面に追加すると、アイコンから管理者画面が開く
     try { sessionStorage.setItem("nippo-test.miru","1"); } catch(e){}
-    history.replaceState(null, "", location.pathname + location.search);
     screen = "miru";
     return;
   }
