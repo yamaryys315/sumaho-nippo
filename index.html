@@ -67,6 +67,10 @@ table.sum td:first-child{color:var(--sub);white-space:nowrap;width:30%}
 .card.act .lab.sec{color:var(--sc)}
 .card.act .chip.on{background:var(--sc);border-color:var(--sc)}
 .card.tight{padding:12px}
+.jump{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:6px;overflow-x:auto;padding:8px 0;margin:-4px 0 0;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.jump::-webkit-scrollbar{display:none}
+.jump button{flex:0 0 auto;border:2px solid var(--sc,var(--note-line));background:var(--sb,#fff);color:var(--ink);border-radius:999px;padding:6px 14px;font-size:15px;font-weight:700;min-height:38px}
+.jumpto{scroll-margin-top:62px}
 .lab{font-size:14px;font-weight:600;color:var(--sub);margin:0 0 3px}
 .lab.sec{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line);color:var(--ink)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -593,19 +597,25 @@ function renderEdit(){
     el("option",{value:""},"えらぶ"), WORKERS.map(w=>el("option",{value:w.id},shortName(w.id))),
     (d.rep && !WORKERS.some(w=>w.id===d.rep)) ? el("option",{value:d.rep},shortName(d.rep)) : null);
   repSel.value = d.rep;
-  app.append(el("div",{class:"card tight headcard"},
+  // 上についてくる目次ボタン：押すとその場所へ飛ぶ
+  const jumpTo = (id) => { const t=document.getElementById(id); if (t) t.scrollIntoView({behavior:"smooth", block:"start"}); };
+  app.append(el("div",{class:"jump"},
+    el("button",{type:"button",onclick:()=>jumpTo("sec-top")},"日付"),
+    d.activities.map((a,i)=>el("button",{type:"button",class:"site-c"+(i%4),onclick:()=>jumpTo("sec-a"+i)},`現場${i+1}`)),
+    el("button",{type:"button",onclick:()=>jumpTo("sec-notes")},"連絡事項")));
+  app.append(el("div",{class:"card tight headcard jumpto",id:"sec-top"},
     el("button",{class:"btn ghost",style:"min-height:32px;padding:0",onclick:()=>{persist(); go("home");}},"← 一覧へ"),
     el("div",{class:"line"}, el("div",{class:"lab"},"日付"),
       el("input",{type:"date",value:d.date,oninput:(e)=>{d.date=e.target.value; schedule();}})),
     el("div",{class:"line"}, el("div",{class:"lab"},"入力する人"), repSel)));
 
-  d.activities.forEach((a, i) => app.append(activityCard(a, i)));
+  d.activities.forEach((a, i) => { const c = activityCard(a, i); c.id = "sec-a"+i; c.classList.add("jumpto"); app.append(c); });
 
   app.append(el("button",{class:"btn wide addsite",onclick:()=>{d.activities.push(newActivity()); persist(); render();
     setTimeout(()=>{const cards=document.querySelectorAll(".act"); cards[cards.length-1].scrollIntoView({behavior:"smooth"});},50);}},
     "＋ 現場を追加"));
 
-  app.append(el("div",{class:"card tight"},
+  app.append(el("div",{class:"card tight jumpto",id:"sec-notes"},
     el("div",{class:"lab"},"連絡事項（なくてもOK）"),
     el("textarea",{rows:"2",class:"short",value:d.notes,oninput:(e)=>{d.notes=e.target.value; schedule();}})));
 }
