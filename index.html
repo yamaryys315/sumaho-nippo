@@ -184,10 +184,16 @@ body{background:var(--bg)}
 .fold>.fbody{padding:0 14px 14px}
 .sdel{margin-top:12px;text-align:right}
 body.wide .wrap{max-width:1100px}
-.etitle.kanri{background:#f8e1dc;margin-top:4px}
-.etitle.kanri b{color:#a24f47;font-size:22px}
-body.wide .mtabs{background:#f8ebe8}
-body.wide .mtabs .tab.on{background:#d08174;color:#fff}
+/* 管理者画面は、職人さんの画面（青）と分けて、明るいアースカラーの赤ピンク */
+body.wide{--bg:#fff5f1;--soft:#ffe1d8;--line:#f3d3c9;--main:#e0695c;--main-ink:#fff;--sub:#8c6e67;--ink:#4a3431;background:var(--bg)}
+body.wide .btn{border-color:var(--line)}
+.etitle.kanri{background:#ffd9cf;margin-top:4px}
+.etitle.kanri b{color:#b8473c;font-size:22px}
+body.wide .mtabs{background:#ffe9e2}
+body.wide .mtabs .tab{color:#a5766c}
+body.wide .mtabs .tab.on{background:#ec7a6a;color:#fff}
+body.wide .ktable th{background:#ffe9e2}
+body.wide .mirucard{border-color:var(--line)}
 .mtabs{grid-template-columns:repeat(4,1fr)!important;position:sticky;top:0;z-index:5}
 .mtabs .tab{font-size:15px;min-height:42px}
 .mada{background:var(--warn-bg);border:1px solid var(--warn);border-radius:14px;padding:8px 12px;margin:6px 0 4px;color:var(--warn);font-size:14px}
