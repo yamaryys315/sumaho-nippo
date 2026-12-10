@@ -1535,7 +1535,7 @@ loadMaster(false);   // 開くたびにマスター表を読みにいく（失�
 // ===== 自動で最新にする =====
 // ホーム画面に追加したアイコンは、前の版を覚えていて古い画面を出すことがある。
 // 開いたとき・アプリに戻ったときに、公開中の版の番号をこっそり確かめ、ちがえば読みこみ直す（入力中は待つ）
-const APP_VERSION = "2026-12-10-a";
+const APP_VERSION = "2026-12-10-b";
 async function checkUpdate(){
   if (!/\.github\.io$/.test(location.hostname)) return;   // Macの試作では動かさない
   if (screen === "edit" || screen === "confirm" || sending) return;   // 書いている途中・送る途中は読みこみ直さない
