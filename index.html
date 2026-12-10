@@ -165,7 +165,7 @@ let CONTRACTORS = [
 ];
 // 材料の候補（架空。スプシ「マスター」のC列で置きかわる。一覧にないものは手で書ける）
 let MATERIALS = ["単管パイプ（架空）","フェンス（架空）","架空材料X","架空材料Y"];
-const UNITS = ["","本","枚","個","m","㎡","袋","式"];
+let UNITS = ["","本","枚","個","m","㎡","袋","式"];   // 先頭の "" は「単位」（未選択）。スプシ「マスター」のE列で置きかわる
 
 const KEY_DRAFTS = "nippo-test.drafts.v1";
 const KEY_SENT = "nippo-test.sent.v1";
@@ -174,7 +174,7 @@ const KEY_MASTER = "nippo-test.master.v1";   // スプシ「マスター」表�
 // ---- スプシの「マスター」表で、選択肢を置きかえる ----
 // 名前で選ぶので、id は "n:名前"。表から消えた名前でも、下書きの中では名前のまま残る
 let masterInfo = null;   // {at, counts} 最後に読みこんだ時刻
-const DEFAULT_LISTS = {w: WORKERS, c: CONTRACTORS, m: MATERIALS};   // 架空の一覧（もとに戻す用）
+const DEFAULT_LISTS = {w: WORKERS, c: CONTRACTORS, m: MATERIALS, u: UNITS};   // 架空の一覧（もとに戻す用）
 const KEY_PASS = "nippo-test.pass.v1";   // 合言葉（このスマホの中にだけ覚える。プログラムには書かない）
 const getPass = () => { try { return localStorage.getItem(KEY_PASS) || ""; } catch(e){ return ""; } };
 let needPass = false;    // スプシから「合言葉がちがう」と言われたら true → 合言葉の画面を出す
@@ -182,15 +182,16 @@ let needPass = false;    // スプシから「合言葉がちがう」と言わ�
 function lockOut(){
   needPass = true;
   try { localStorage.removeItem(KEY_PASS); localStorage.removeItem(KEY_MASTER); } catch(e){}
-  WORKERS = DEFAULT_LISTS.w; CONTRACTORS = DEFAULT_LISTS.c; MATERIALS = DEFAULT_LISTS.m; masterInfo = null;
+  WORKERS = DEFAULT_LISTS.w; CONTRACTORS = DEFAULT_LISTS.c; MATERIALS = DEFAULT_LISTS.m; UNITS = DEFAULT_LISTS.u; masterInfo = null;
 }
 function applyMaster(m){
   if (!m) return;
   const clean = (arr) => Array.isArray(arr) ? [...new Set(arr.map(x=>String(x).trim().slice(0,40)).filter(Boolean))] : [];
-  const w = clean(m.workers), c = clean(m.contractors), mt = clean(m.materials);
+  const w = clean(m.workers), c = clean(m.contractors), mt = clean(m.materials), un = clean(m.units);
   if (w.length) WORKERS = w.map(n=>({id:"n:"+n, name:n}));
   if (c.length) CONTRACTORS = [...c.map(n=>({id:"n:"+n, name:n})), {id:"other", name:"その他（入力）"}, {id:"none", name:"該当なし"}];
   if (mt.length) MATERIALS = mt;
+  if (un.length) UNITS = ["", ...un];
 }
 (function(){
   try { const s = JSON.parse(localStorage.getItem(KEY_MASTER)||"null"); if (s && s.master){ applyMaster(s.master); masterInfo = s; } } catch(e){}
@@ -204,14 +205,14 @@ async function loadMaster(manual){
     if (!j || j.ok !== true || !j.master) throw new Error((j && j.error) || "返事の形がちがいます");
     needPass = false;
     const m = j.master;
-    const s = {master:m, at:Date.now(), counts:[0,0,0]};
+    const s = {master:m, at:Date.now(), counts:[0,0,0,0]};
     applyMaster(m);
     const cnt = (a,skip) => new Set((a||[]).map(x=>String(x).trim()).filter(x=>x && x!==skip)).size;
-    s.counts = [cnt(m.workers), cnt(m.contractors), cnt(m.materials)];
+    s.counts = [cnt(m.workers), cnt(m.contractors), cnt(m.materials), cnt(m.units)];
     try { localStorage.setItem(KEY_MASTER, JSON.stringify(s)); } catch(e){}
     masterInfo = s;
     if (screen==="home") render();
-    if (manual) alert(`マスター表を読みこみました。\n作業者 ${s.counts[0]}人・元請 ${s.counts[1]}社・材料 ${s.counts[2]}個`);
+    if (manual) alert(`マスター表を読みこみました。\n作業者 ${s.counts[0]}人・元請 ${s.counts[1]}社・材料 ${s.counts[2]}個・単位 ${s.counts[3]||0}個`);
     return true;
   } catch(e){
     if (manual) alert("マスター表を読みこめませんでした。前に読んだ一覧のまま使います。\n" + e.message);
@@ -442,7 +443,7 @@ function renderHome(){
     el("div",{class:"small",style:"margin-top:4px"}, ep ? "いまの送信先：スプレッドシート" : "いまの送信先：なし（模擬送信。どこにも届きません）"),
     el("div",{class:"lab sec"},"名前の一覧（スプシの「マスター」表）"),
     el("div",{class:"small"}, masterInfo
-      ? `最後に読みこんだ時刻：${new Date(masterInfo.at).getMonth()+1}/${new Date(masterInfo.at).getDate()} ${fmtTime(masterInfo.at)}（作業者 ${masterInfo.counts[0]}人・元請 ${masterInfo.counts[1]}社・材料 ${masterInfo.counts[2]}個）`
+      ? `最後に読みこんだ時刻：${new Date(masterInfo.at).getMonth()+1}/${new Date(masterInfo.at).getDate()} ${fmtTime(masterInfo.at)}（作業者 ${masterInfo.counts[0]}人・元請 ${masterInfo.counts[1]}社・材料 ${masterInfo.counts[2]}個・単位 ${masterInfo.counts[3]||0}個）`
       : "まだ読みこんでいません（いまは架空の名前です）"),
     el("div",{class:"small"},"アプリを開くたびに自動で読みこみます。表が空の列は、架空の名前のままです。"),
     el("button",{class:"btn",style:"margin-top:6px",disabled:!ep,onclick:()=>loadMaster(true)},"いま読みこむ"),
@@ -633,7 +634,7 @@ function activityCard(a, i){
         el("input",{type:"text",placeholder:"規格",value:mt.spec,oninput:(e)=>{mt.spec=e.target.value; schedule();}}),
         el("input",{type:"number",inputmode:"decimal",min:"0",step:"any",placeholder:"数量",value:mt.qty,
           oninput:(e)=>{mt.qty=e.target.value; schedule();}}),
-        (()=>{const s=el("select",{onchange:(e)=>{mt.unit=e.target.value; schedule();}}, UNITS.map(u=>el("option",{value:u},u||"単位"))); s.value=mt.unit; return s;})()),
+        (()=>{const s=el("select",{onchange:(e)=>{mt.unit=e.target.value; schedule();}}, (UNITS.includes(mt.unit||"") ? UNITS : [...UNITS, mt.unit]).map(u=>el("option",{value:u},u||"単位"))); s.value=mt.unit||""; return s;})()),
       el("input",{type:"text",style:"margin-top:6px",placeholder:"作業内容（例：足場の組立）",value:mt.work||"",
         oninput:(e)=>{mt.work=e.target.value; schedule();}})
     ));
