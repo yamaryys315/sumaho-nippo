@@ -183,6 +183,14 @@ body{background:var(--bg)}
 .fold>.fhead small{font-weight:400;color:var(--sub);font-size:13px;margin-left:auto;margin-right:10px}
 .fold>.fbody{padding:0 14px 14px}
 .sdel{margin-top:12px;text-align:right}
+.shead .okmark{flex:0 0 auto;font-size:13px;font-weight:700;color:#2e7d5b;background:#e3f3ea;border-radius:999px;padding:2px 10px}
+.siteok{margin-top:14px}
+.siteerrs{background:var(--warn-bg);border:1px solid var(--warn);border-radius:12px;padding:8px 12px;margin-top:10px;color:var(--warn);font-size:14px}
+.siteerrs ul{margin:4px 0 0;padding-left:18px}
+.nextbox{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin:-4px 0 10px}
+.nextbox .small{margin-bottom:8px}
+.nextbox .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.nextbox .btns .btn{white-space:nowrap;font-size:15px;padding:8px 6px;min-height:48px}
 details.hrow{border-top:1px dashed var(--line);padding:2px 0}
 details.hrow summary{list-style:none;display:flex;align-items:center;gap:10px;min-height:48px;cursor:pointer}
 details.hrow summary::-webkit-details-marker{display:none}
@@ -500,7 +508,7 @@ const isKanri = () => { try { return sessionStorage.getItem("nippo-test.kanri") 
 const getEndpoint = () => { try { return localStorage.getItem(KEY_ENDPOINT) || ""; } catch(e){ return ""; } };
 
 function renderHome(){
-  openAct = null; notesOpen = false;   // 次に日報を開いたら、いちばん下の現場を開いた状態から
+  openAct = null; notesOpen = false; justDone = "";   // 次に日報を開いたら、いちばん下の現場を開いた状態から
   drafts = freshDrafts();   // いつも保存されている最新の中身で一覧を出す
   app.append(el("div",{class:"tabs"},
     el("button",{class:"tab"+(tab==="nippo"?" on":""),onclick:()=>{tab="nippo"; render();}},"業務日報"),
@@ -672,6 +680,9 @@ function currentSec(){
 }
 let jumpRaf = 0;
 window.addEventListener("scroll", () => { if (screen!=="edit" || jumpRaf) return; jumpRaf = requestAnimationFrame(()=>{ jumpRaf=0; markJump(currentSec()); }); }, {passive:true});
+let justDone = "";      // 「この現場はOK」を押した直後の現場（次の行き先を出す）
+// その現場だけの書き忘れ（送信前のチェックと同じ中身から、その現場の分だけ取り出す）
+const siteErrs = (i) => validate(cur).filter(e=>e.startsWith(`現場${i+1}：`)).map(e=>e.slice(`現場${i+1}：`.length));
 let openAct = null;     // 開いている現場（1つだけ）。null＝まだ決めていない（いちばん下の現場を開く）
 let notesOpen = false;  // 連絡事項を開いているか
 function renderEdit(){
@@ -709,7 +720,7 @@ function renderEdit(){
       el("input",{type:"date",value:d.date,oninput:(e)=>{d.date=e.target.value; schedule();}})),
     el("div",{}, el("div",{class:"lab"},"入力する人"), repSel)));
 
-  d.activities.forEach((a, i) => { const c = activityCard(a, i); c.id = "sec-a"+i; c.classList.add("jumpto"); app.append(c); });
+  d.activities.forEach((a, i) => { const c = activityCard(a, i); const t = c.classList.contains("scard") ? c : c.querySelector(".scard"); t.id = "sec-a"+i; t.classList.add("jumpto"); app.append(c); });
 
   app.append(el("button",{class:"btn wide addsite",onclick:()=>{const na=newActivity(); d.activities.push(na); openAct = na.id; persist(); render();
     setTimeout(()=>{const t=document.getElementById("sec-a"+(d.activities.length-1)); if (t) t.scrollIntoView({behavior:"smooth"});},50);}},
@@ -751,10 +762,22 @@ function activityCard(a, i){
   const open = openAct === a.id;
   const card = el("div",{class:"scard site-c"+(i%4)});
   // たたんだ見出し：色の線・現場番号・現場名・開閉の印。押すと開く（ほかの現場は閉じる）
-  card.append(el("button",{type:"button",class:"shead",onclick:()=>{ openAct = open ? "" : a.id; render(); if (!open) setTimeout(()=>{ const t=document.getElementById("sec-a"+i); if (t) t.scrollIntoView({block:"start"}); },0); }},
+  card.append(el("button",{type:"button",class:"shead",onclick:()=>{ justDone = ""; openAct = open ? "" : a.id; render(); if (!open) setTimeout(()=>{ const t=document.getElementById("sec-a"+i); if (t) t.scrollIntoView({block:"start"}); },0); }},
     el("span",{class:"sbar"}), el("span",{class:"sno"},`現場 ${i+1}`),
     el("span",{class:"sname"+(a.site.trim()?"":" empty")}, a.site.trim() || "現場名まだ"),
+    (a.done && !siteErrs(i).length) ? el("span",{class:"okmark"},"✓ 入力ずみ") : null,
     el("span",{class:"chev"}, open ? "▲" : "▼")));
+  if (!open && justDone === a.id){
+    // 「この現場はOK」を押した直後：次の行き先を出す
+    const next = d.activities[i+1];
+    return el("div",{style:"display:contents"}, card, el("div",{class:"nextbox"},
+      el("div",{class:"small"},`現場 ${i+1} は入力できました。次はどうしますか？`),
+      el("div",{class:"btns"},
+        el("button",{class:"btn",onclick:()=>{ justDone=""; if (next){ openAct = next.id; } else { const na=newActivity(); d.activities.push(na); openAct = na.id; persist(); } render();
+          setTimeout(()=>{ const t=document.getElementById("sec-a"+(i+1)); if (t) t.scrollIntoView({behavior:"smooth",block:"start"}); },30); }},
+          next ? `現場 ${i+2} へ` : "＋ 次の現場"),
+        el("button",{class:"btn main",onclick:()=>{ justDone=""; persist(); go("confirm"); }},"内容を確認へ"))));
+  }
   if (!open) return card;
   const c = el("div",{class:"sbody"});
   card.append(c);
@@ -888,6 +911,18 @@ function activityCard(a, i){
   if (!a.materials.length) opts.push(el("button",{type:"button",class:"btn",onclick:()=>{a.materials.push(newMat()); persist(); render();}},"＋ 材料（任意）"));
   if (!(a.photos||[]).length) opts.push(photoSection(a, true));
   if (opts.length) c.append(el("div",{class:"optbtns",style:opts.length===1?"grid-template-columns:1fr":""}, opts));
+  // この現場はOK：書き忘れを見て、なければたたんで次の行き先を出す
+  const errBox = el("div",{});
+  c.append(errBox, el("button",{type:"button",class:"btn main wide siteok",onclick:()=>{
+    const errs = siteErrs(i);
+    if (errs.length){
+      errBox.replaceChildren(el("div",{class:"siteerrs"}, "まだのところがあります", el("ul",{}, errs.map(e=>el("li",{}, e)))));
+      errBox.scrollIntoView({behavior:"smooth",block:"center"});
+      return;
+    }
+    a.done = true; justDone = a.id; openAct = ""; persist(); render();
+    setTimeout(()=>{ const t=document.getElementById("sec-a"+i); if (t) t.scrollIntoView({behavior:"smooth",block:"start"}); },30);
+  }},"✓ この現場はOK"));
   if (d.activities.length>1) c.append(el("div",{class:"sdel"}, el("button",{class:"btn ghost danger",style:"min-height:36px;padding:4px 6px;font-size:14px",onclick:()=>{
       if (!hasContent(a) || confirm(`現場 ${i+1} を削除しますか？\n書いた内容と写真も消えます。`)){ for (const p of (a.photos||[])) delPhoto(p.id); d.activities.splice(i,1); persist(); render(); }
     }},"この現場を削除")));
