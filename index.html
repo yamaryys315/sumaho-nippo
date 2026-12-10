@@ -699,11 +699,10 @@ function photoSection(a){
   return box;
 }
 
-// 時刻は15分きざみのリストから選ぶ。8:00 が一番上。朝早い時間はリストの最後に
+// 時刻は15分きざみのリストから選ぶ。5:00〜23:00 を順番に
 const pad2 = (n) => String(n).padStart(2,"0");
 const TIMES_MAIN = [], TIMES_EARLY = [];
-for (let h=8; h<=22; h++) for (const m of [0,15,30,45]) { if (h===22 && m>0) break; TIMES_MAIN.push(`${pad2(h)}:${pad2(m)}`); }
-for (let h=5; h<8; h++) for (const m of [0,15,30,45]) TIMES_EARLY.push(`${pad2(h)}:${pad2(m)}`);
+for (let h=5; h<=23; h++) for (const m of [0,15,30,45]) { if (h===23 && m>0) break; TIMES_MAIN.push(`${pad2(h)}:${pad2(m)}`); }
 const tLabel = (t) => { const [h,m] = t.split(":"); return `${Number(h)}:${m}`; };
 
 function timeSelect(label, val, onPick){
@@ -712,7 +711,6 @@ function timeSelect(label, val, onPick){
   // 前に入れた時刻がリストにない（例 8:10）ときも消えないように残す
   if (val && !TIMES_MAIN.includes(val) && !TIMES_EARLY.includes(val)) s.append(el("option",{value:val}, tLabel(val)));
   s.append(...TIMES_MAIN.map(t=>el("option",{value:t}, tLabel(t))));
-  s.append(el("optgroup",{label:"朝早い時間"}, TIMES_EARLY.map(t=>el("option",{value:t}, tLabel(t)))));
   s.value = val || "";
   return s;
 }
