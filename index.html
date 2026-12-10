@@ -112,6 +112,8 @@ input[type=url]{width:100%;font-size:16px;padding:10px;border:1px solid var(--li
 /* みきちスクール風：クリーム地に小さな三角、角丸の白いカード */
 body{background:var(--bg)}
 .card{border-radius:20px;border-color:var(--line);box-shadow:0 2px 8px rgba(200,150,80,.08)}
+/* 日付・入力する人のカード：うすい黄色の背景 */
+.card.headcard{background:var(--soft);border:1.5px solid #f3d27a}
 .btn{border-radius:999px}
 .btn.main{box-shadow:0 3px 8px rgba(247,181,0,.3)}
 .btn:not(.main):not(.danger):not(.addsite):not(.ghost){color:#9a6b00;border-color:#f2c94c}
@@ -527,7 +529,7 @@ function renderEdit(){
     el("option",{value:""},"えらぶ"), WORKERS.map(w=>el("option",{value:w.id},shortName(w.id))),
     (d.rep && !WORKERS.some(w=>w.id===d.rep)) ? el("option",{value:d.rep},shortName(d.rep)) : null);
   repSel.value = d.rep;
-  app.append(el("div",{class:"card tight"},
+  app.append(el("div",{class:"card tight headcard"},
     el("button",{class:"btn ghost",style:"min-height:32px;padding:0",onclick:()=>{persist(); go("home");}},"← 一覧へ"),
     el("div",{class:"line"}, el("div",{class:"lab"},"日付"),
       el("input",{type:"date",value:d.date,oninput:(e)=>{d.date=e.target.value; schedule();}})),
