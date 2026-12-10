@@ -67,9 +67,12 @@ table.sum td:first-child{color:var(--sub);white-space:nowrap;width:30%}
 .card.act .lab.sec{color:var(--sc)}
 .card.act .chip.on{background:var(--sc);border-color:var(--sc)}
 .card.tight{padding:12px}
-.jump{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:6px;overflow-x:auto;padding:8px 0;margin:-4px 0 0;-webkit-overflow-scrolling:touch;scrollbar-width:none}
-.jump::-webkit-scrollbar{display:none}
-.jump button{flex:0 0 auto;border:2px solid var(--sc,var(--note-line));background:var(--sb,#fff);color:var(--ink);border-radius:999px;padding:6px 14px;font-size:15px;font-weight:700;min-height:38px}
+.jump{position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0 8px;margin:-4px 0 0}
+.jump .tabs{display:flex;margin:0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.jump .tabs::-webkit-scrollbar{display:none}
+.jump .tab{flex:1 0 auto;min-width:64px;min-height:40px;padding:0 12px;font-size:15px;white-space:nowrap}
+.jump .tab.on{background:var(--sc,var(--main));color:#fff;box-shadow:none}
+.jump .tab.on.plain{color:var(--main-ink)}
 .jumpto{scroll-margin-top:62px}
 .lab{font-size:14px;font-weight:600;color:var(--sub);margin:0 0 3px}
 .lab.sec{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line);color:var(--ink)}
@@ -587,6 +590,16 @@ function snapshot(d){
 // ---- 入力画面 ----
 const shortName = (id) => workerName(id).replace("（架空）","");
 
+// 目次タブ：いま見ている場所のタブに色をつける
+function markJump(id){ document.querySelectorAll(".jump .tab").forEach(b=>b.classList.toggle("on", b.dataset.jump===id)); }
+function currentSec(){
+  const list = [...document.querySelectorAll(".jumpto")]; let curId = list[0] && list[0].id;
+  for (const t of list) if (t.getBoundingClientRect().top <= 90) curId = t.id;
+  if (list.length && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) curId = list[list.length-1].id;   // いちばん下まで来たら最後のタブ
+  return curId;
+}
+let jumpRaf = 0;
+window.addEventListener("scroll", () => { if (screen!=="edit" || jumpRaf) return; jumpRaf = requestAnimationFrame(()=>{ jumpRaf=0; markJump(currentSec()); }); }, {passive:true});
 function renderEdit(){
   const d = cur;
   // 日付と代表者を1行に
@@ -599,10 +612,10 @@ function renderEdit(){
   repSel.value = d.rep;
   // 上についてくる目次ボタン：押すとその場所へ飛ぶ
   const jumpTo = (id) => { const t=document.getElementById(id); if (t) t.scrollIntoView({behavior:"smooth", block:"start"}); };
-  app.append(el("div",{class:"jump"},
-    el("button",{type:"button",onclick:()=>jumpTo("sec-top")},"日付"),
-    d.activities.map((a,i)=>el("button",{type:"button",class:"site-c"+(i%4),onclick:()=>jumpTo("sec-a"+i)},`現場${i+1}`)),
-    el("button",{type:"button",onclick:()=>jumpTo("sec-notes")},"連絡事項")));
+  const secs = [["sec-top","日付",""], ...d.activities.map((a,i)=>["sec-a"+i,`現場${i+1}`,"site-c"+(i%4)]), ["sec-notes","連絡事項",""]];
+  app.append(el("div",{class:"jump"}, el("div",{class:"tabs"},
+    secs.map(([id,label,cls])=>el("button",{type:"button","data-jump":id,class:"tab "+(cls||"plain"),onclick:()=>{markJump(id); jumpTo(id);}},label)))));
+  setTimeout(()=>markJump(currentSec()),0);
   app.append(el("div",{class:"card tight headcard jumpto",id:"sec-top"},
     el("button",{class:"btn ghost",style:"min-height:32px;padding:0",onclick:()=>{persist(); go("home");}},"← 一覧へ"),
     el("div",{class:"line"}, el("div",{class:"lab"},"日付"),
