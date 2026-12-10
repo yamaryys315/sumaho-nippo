@@ -183,6 +183,16 @@ body{background:var(--bg)}
 .fold>.fhead small{font-weight:400;color:var(--sub);font-size:13px;margin-left:auto;margin-right:10px}
 .fold>.fbody{padding:0 14px 14px}
 .sdel{margin-top:12px;text-align:right}
+.miruhead{display:flex;align-items:center;gap:8px;margin:6px 0 10px}
+.miruhead select{flex:1}
+.miruhead .btn{flex:0 0 auto;min-height:44px;padding:6px 14px}
+.mirucard{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:10px 0}
+.mirucard.fixed{opacity:.6}
+.mirucard.fixed .mtop b,.mirucard.fixed table{text-decoration:line-through}
+.mtop{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.mtop b{font-size:17px}
+.mfix{font-size:13px;font-weight:700;border-radius:999px;padding:2px 10px;display:inline-block;margin:4px 0}
+.mfix.old{background:#fdeceb;color:#c0392b}.mfix.new{background:#e6f0fa;color:#1f6fb2}
 .shead .okmark{flex:0 0 auto;font-size:13px;font-weight:700;color:#2e7d5b;background:#e3f3ea;border-radius:999px;padding:2px 10px}
 .siteok{margin-top:14px}
 .siteerrs{background:var(--warn-bg);border:1px solid var(--warn);border-radius:12px;padding:8px 12px;margin-top:10px;color:var(--warn);font-size:14px}
@@ -468,13 +478,14 @@ function go(s){ screen = s; render(); window.scrollTo(0,0); }
 
 function render(){
   app.replaceChildren();
-  if (screen!=="edit") app.append(el("div",{class:"banner"}, getEndpoint() ? "試作版です。送った日報は、スプレッドシートに届きます。" : "これは試作品です。名前・会社名はすべて架空です。送信しても会社には届きません。"));
+  if (screen!=="edit" && screen!=="miru") app.append(el("div",{class:"banner"}, getEndpoint() ? "試作版です。送った日報は、スプレッドシートに届きます。" : "これは試作品です。名前・会社名はすべて架空です。送信しても会社には届きません。"));
   if (!storageOK) app.append(el("div",{class:"banner warn"},"このブラウザでは下書きを保存できません。プライベートモードやLINEの中のブラウザでは保存できないことがあります。SafariかChromeで開き直してください。"));
-  if (screen==="home" && (needPass || dailyLocked())) screen = "lock";   // 合言葉がちがうと言われたら、はじめの画面のかわりに合言葉の画面
+  if ((screen==="home" || screen==="miru") && (needPass || dailyLocked())) screen = "lock";   // 合言葉がちがうと言われたら、はじめの画面のかわりに合言葉の画面
   if (screen==="lock") renderLock();
   if (screen==="home") renderHome();
   if (screen==="edit") renderEdit();
   if (screen==="confirm") renderConfirm();
+  if (screen==="miru") renderMiru();
   renderBar();
 }
 
@@ -485,11 +496,11 @@ function renderLock(){
     const v = inp.value.trim(); if (!v) { alert("合言葉を入れてください"); return; }
     const saved = getPass();
     // 前に入れた合言葉と同じなら、電波がなくてもその場で入れる
-    if (saved && v === saved){ markPassToday(); needPass = false; go("home"); loadMaster(false); return; }
+    if (saved && v === saved){ markPassToday(); needPass = false; go(isMiru() ? "miru" : "home"); loadMaster(false); return; }
     try { localStorage.setItem(KEY_PASS, v); } catch(e){ alert("このブラウザでは覚えておけません。SafariかChromeで開いてください。"); return; }
     btn.disabled = true; btn.textContent = "たしかめています…";
     const ok = await loadMaster(false);
-    if (ok === true){ markPassToday(); go("home"); return; }
+    if (ok === true){ markPassToday(); go(isMiru() ? "miru" : "home"); return; }
     try { if (saved && ok !== false) localStorage.setItem(KEY_PASS, saved); else localStorage.removeItem(KEY_PASS); } catch(e){}
     if (ok === false) alert("合言葉がちがいます。担当者に聞いてください。");
     else alert(saved ? "合言葉がちがいます（電波がないので、新しい合言葉かどうかも確かめられません）。" : "つながりませんでした。電波のよい所でもう一度入れてください。");
@@ -595,6 +606,66 @@ function startCorrection(oldReq){
   d.activities.forEach(a=>{ a.photos = []; });
   cur = d; persist(); go("edit");
 }
+// ============ 担当者用：日報を見る画面（#miru）。スプシに届いた日報を、日付ごとに履歴と同じ見た目で並べる ============
+const isMiru = () => { try { return sessionStorage.getItem("nippo-test.miru") === "1"; } catch(e){ return false; } };
+let miru = {date:"", dates:[], reports:null, loading:false, error:""};
+async function loadReports(date){
+  const ep = getEndpoint();
+  if (!ep){ miru.error = "このスマホ（パソコン）には送り先が入っていません。最初に、作業員さん用の長いリンクを1回開いてください。"; render(); return; }
+  miru.loading = true; miru.error = ""; render();
+  try {
+    const r = await fetchWithTimeout(ep + "?reports=1&date=" + encodeURIComponent(date||"") + "&pass=" + encodeURIComponent(getPass()), {method:"GET"}, 25000);
+    const j = await r.json();
+    if (j && j.needPass){ miru.loading = false; lockOut(); go("lock"); return; }
+    if (!j || j.ok !== true) throw new Error((j && j.error) || "返事の形がちがいます");
+    miru = {date:j.date||"", dates:j.dates||[], reports:j.reports||[], loading:false, error:""};
+  } catch(e){
+    miru.loading = false;
+    miru.error = /reports|返事の形/.test(String(e.message)) || !miru.reports ? "読みこめませんでした。受け口が新しい版になっているか、電波がよいかを確かめてください。" : "読みこめませんでした（電波を確かめてください）。";
+  }
+  render();
+}
+function renderMiru(){
+  app.append(el("div",{class:"etop"},
+    el("button",{class:"btn ghost",onclick:()=>{ try { sessionStorage.removeItem("nippo-test.miru"); } catch(e){} go("home"); }},"← 日報アプリへ"),
+    el("span",{class:"dt"},"担当者用")));
+  app.append(el("div",{class:"etitle"}, el("b",{},"日報を見る"), el("span",{},"日付ごと")));
+  if (miru.reports === null && !miru.loading && !miru.error){ setTimeout(()=>loadReports(""),0); }
+  const ds = miru.dates, k = ds.indexOf(miru.date);
+  const sel = el("select",{onchange:(e)=>loadReports(e.target.value)}, ds.length ? ds.map(d=>el("option",{value:d}, fmtDate(d))) : el("option",{value:""},"まだ日報がありません"));
+  sel.value = miru.date;
+  app.append(el("div",{class:"miruhead"},
+    el("button",{class:"btn",disabled:k<0||k>=ds.length-1||miru.loading,onclick:()=>loadReports(ds[k+1])},"◀ 前の日"),
+    sel,
+    el("button",{class:"btn",disabled:k<=0||miru.loading,onclick:()=>loadReports(ds[k-1])},"次の日 ▶")));
+  if (miru.loading){ app.append(el("div",{class:"card small"},"読みこんでいます…")); return; }
+  if (miru.error){ app.append(el("div",{class:"banner warn"}, miru.error), el("button",{class:"btn wide",onclick:()=>loadReports(miru.date)},"もう一度読みこむ")); return; }
+  const reps = miru.reports || [];
+  const live = reps.filter(r=>!/^訂正ずみ/.test(r.fix));
+  const people = live.reduce((n,r)=>n+r.sites.reduce((m,x)=>m+x.workers.length,0),0);
+  app.append(el("div",{class:"small",style:"margin:0 2px 4px"}, reps.length ? `日報 ${live.length}件・のべ ${people}人${reps.length>live.length?`（訂正ずみ ${reps.length-live.length}件をのぞく）`:""}` : "この日の日報はありません。"));
+  // 訂正ずみ（取り消し線）の日報は下にまわす
+  for (const r of [...live, ...reps.filter(r=>/^訂正ずみ/.test(r.fix))]){
+    const old = /^訂正ずみ/.test(r.fix), neu = /^訂正（/.test(r.fix);
+    const card = el("div",{class:"mirucard"+(old?" fixed":"")},
+      el("div",{class:"mtop"}, el("b",{}, `入力：${r.rep||"—"}`), el("span",{class:"small"}, `受付 ${r.receipt}　受信 ${String(r.receivedAt||"").slice(5,16)}`)),
+      r.fix ? el("span",{class:"mfix "+(old?"old":"new")}, r.fix) : null);
+    r.sites.forEach((x,i)=>{
+      card.append(el("div",{class:"hsite site-c"+((Number(x.no)||i+1)-1)%4},
+        el("span",{class:"sitebadge small"},`現場 ${x.no||i+1}`),
+        el("table",{class:"sum"},
+          el("tr",{}, el("td",{},"元請"), el("td",{}, x.contractor||"—")),
+          el("tr",{}, el("td",{},"現場"), el("td",{}, x.site||"—")),
+          el("tr",{}, el("td",{},"人と時間"), el("td",{}, x.workers.map(w=>el("div",{}, `${w.name}　${w.start||"?"}〜${w.end||"?"}`)))),
+          el("tr",{}, el("td",{},"材料"), el("td",{}, x.materials ? String(x.materials).split("、").map(m=>el("div",{},m)) : "なし")),
+          el("tr",{}, el("td",{},"写真"), el("td",{}, Number(x.photos) ? `${x.photos}枚（まだ届きません）` : "なし")))));
+    });
+    card.append(el("div",{class:"small",style:"margin-top:6px"}, `連絡事項：${r.notes||"なし"}`));
+    app.append(card);
+  }
+  app.append(el("button",{class:"btn wide",style:"margin-top:8px",onclick:()=>loadReports(miru.date)},"↻ 最新にする"));
+}
+
 function renderHistory(){
   const sent = loadAll(KEY_SENT);
   const sl = Object.values(sent).sort((a,b)=>b.at-a.at);
@@ -1179,6 +1250,12 @@ function renderBar(){
 
 // リンク（…/#ep=送り先）で開いたら、確認してから送り先を保存する。保存したらアドレスから消す
 (function(){
+  if (location.hash === "#miru"){
+    try { sessionStorage.setItem("nippo-test.miru","1"); } catch(e){}
+    history.replaceState(null, "", location.pathname + location.search);
+    screen = "miru";
+    return;
+  }
   if (location.hash === "#kanri"){
     try { sessionStorage.setItem("nippo-test.kanri","1"); } catch(e){}
     history.replaceState(null, "", location.pathname + location.search);
