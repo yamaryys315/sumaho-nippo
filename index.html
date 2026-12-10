@@ -539,7 +539,15 @@ const isFenceCat = (cat) => /フェンス/.test(String(cat||"").normalize("NFKC"
 const worksText = (m) => [...(isFenceCat(m.cat) ? (m.works||[]) : []), (m.work||"").trim()].filter(Boolean).join("・");
 const unitText = (m) => (isOtherMat(m.unit) ? (m.unitOther||"").trim() : (m.unit||""));
 const specText = (m) => (isOtherMat(m.spec) ? (m.specOther||"").trim() : (m.spec||"").trim());
-const matText = (m) => `${m.cat?m.cat+"｜":""}${matName(m)||"（名前なし）"}${specText(m)?"／"+specText(m):""} ${m.qty===""?"数量不明":m.qty+unitText(m)}${worksText(m)?"（"+worksText(m)+"）":""}`;
+// 分類だけ・種類だけ・作業内容だけでもOK。わからない所は書かない
+const hasMat = (m) => !!(m.cat || (m.name||"").trim() || (m.spec||"").trim() || m.qty!=="" && m.qty!=null || (m.work||"").trim() || (m.works||[]).length || (m.other||"").trim());
+const matText = (m) => {
+  const head = [m.cat||"", (m.name||"").trim() ? matName(m) : ""].filter(Boolean).join("｜");
+  const size = [specText(m), (m.qty!=="" && m.qty!=null) ? m.qty+unitText(m) : ""].filter(Boolean).join(" ");
+  const body = [head, size].filter(Boolean).join("／");
+  const w = worksText(m);
+  return body ? `${body}${w?"（"+w+"）":""}` : w;
+};
 // 履歴に残す中身（写真は枚数だけ）
 function snapshot(d){
   return {rep: d.rep ? shortName(d.rep) : "", notes: d.notes,
@@ -547,7 +555,7 @@ function snapshot(d){
       contractor: a.contractor==="other" ? a.contractorOther : contractorName(a.contractor,""),
       site: a.site,
       workers: a.workers.map(w=>{const t=effective(a,w); return `${shortName(w)}　${t.start?tLabel(t.start):"?"}〜${t.end?tLabel(t.end):"?"}`;}),
-      materials: a.materials.filter(m=>m.name.trim()).map(matText),
+      materials: a.materials.filter(hasMat).map(matText),
       photos: (a.photos||[]).length}))};
 }
 
@@ -674,7 +682,7 @@ function activityCard(a, i){
           if (mt.name && !matsOfCat(mt.cat).includes(mt.name) && !isOtherMat(mt.name)){ mt.name=""; mt.other=""; }
           if (!isFenceCat(mt.cat)) mt.works = [];
           schedule(); render();
-        }}, el("option",{value:""},"分類をえらぶ"), all.map(h=>el("option",{value:h},h)));
+        }}, el("option",{value:""},"材料の分類をえらぶ"), all.map(h=>el("option",{value:h},h)));
         sel.value = mt.cat || "";
         return sel;
       })(),
@@ -686,7 +694,7 @@ function activityCard(a, i){
           const sel = el("select",{"data-mn":mt.id,onchange:(e)=>{
             const was = isOtherMat(mt.name); mt.name=e.target.value; schedule();
             if (was !== isOtherMat(mt.name)){ render(); const f=document.querySelector(`[data-mo="${mt.id}"]`); if (f) f.focus(); }
-          }}, el("option",{value:""},"材料をえらぶ"), all.map(h=>el("option",{value:h},h)));
+          }}, el("option",{value:""},"種類をえらぶ"), all.map(h=>el("option",{value:h},h)));
           sel.value = mt.name || "";
           return sel;
         })(),
@@ -840,10 +848,6 @@ function validate(d){
     }
     a.materials.forEach((m,j)=>{
       if (m.qty!=="" && (isNaN(Number(m.qty)) || Number(m.qty)<0)) errs.push(`${n}：材料${j+1}の数量は0以上の数にしてください`);
-      if (!m.name.trim() && (m.cat||m.spec||m.qty||(m.work||"").trim()||(m.works||[]).length)) errs.push(`${n}：材料${j+1}の材料名を入れてください（いらない行なら削除）`);
-      if (isOtherMat(m.unit) && !(m.unitOther||"").trim()) errs.push(`${n}：材料${j+1}の単位を書いてください`);
-      if (isOtherMat(m.spec) && !(m.specOther||"").trim()) errs.push(`${n}：材料${j+1}の規格を書いてください`);
-      if (isOtherMat(m.name) && !(m.other||"").trim()) errs.push(`${n}：材料${j+1}の「${otherBase(m.name)||"その他"}」の名前・メーカーを書いてください`);
     });
   });
   return errs;
@@ -869,7 +873,7 @@ function renderConfirm(){
       el("tr",{}, el("td",{},"現場"), el("td",{}, a.site||"—")),
       el("tr",{}, el("td",{},"人と時間"), el("td",{}, a.workers.length ? a.workers.map(w=>{
         const t=effective(a,w); return el("div",{}, `${workerName(w)}　${t.start||"?"}〜${t.end||"?"}`);}) : "—")),
-      el("tr",{}, el("td",{},"材料"), el("td",{}, a.materials.length ? a.materials.map(m=>el("div",{}, matText(m))) : "なし")),
+      el("tr",{}, el("td",{},"材料"), el("td",{}, a.materials.filter(hasMat).length ? a.materials.filter(hasMat).map(m=>el("div",{}, matText(m))) : "なし")),
       el("tr",{}, el("td",{},"写真"), el("td",{}, (a.photos||[]).length ?
         el("div",{class:"photos small"}, a.photos.map(p=>thumb(p.id))) : "なし")));
     app.append(el("div",{class:"card act site-c"+(i%4)}, el("h2",{},el("span",{class:"sitebadge"},`現場 ${i+1}`)), t));
@@ -889,7 +893,7 @@ function buildPayload(d){
   const rows = [];
   d.activities.forEach((a,i)=>{
     const ctr = a.contractor==="other" ? a.contractorOther : contractorName(a.contractor,"");
-    const mats = a.materials.filter(m=>m.name.trim()).map(matText).join("、");
+    const mats = a.materials.filter(hasMat).map(matText).join("、");
     for (const w of a.workers){
       const t = effective(a, w);
       rows.push({siteNo:i+1, contractor:ctr, site:a.site, worker:workerName(w),
