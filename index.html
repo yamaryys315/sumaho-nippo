@@ -166,7 +166,11 @@ let CONTRACTORS = [
   {id:"none", name:"該当なし"},
 ];
 // 材料の候補（架空。スプシ「マスター」のC列で置きかわる。一覧にないものは手で書ける）
-let MATERIALS = ["単管パイプ（架空）","フェンス（架空）","架空材料X","架空材料Y"];
+// 材料は「分類」とペア（スプシ「マスター」のC列＝分類、D列＝材料）。架空の初期値
+let MAT_CATS = [["フェンス","メッシュフェンス（架空）"],["フェンス","メッシュ柱（架空）"],["基礎ブロック","基礎ブロック（架空）"],["バリカー","バリカー（架空）"]];
+let MATERIALS = MAT_CATS.map(x=>x[1]);
+// 分類に「フェンス」が入っているときに出す作業ボタン（スプシ「マスター」のG列）
+let FENCE_WORKS = ["取り付け","加工","柱たて"];
 // 規格の候補（スプシ「マスター」のD列）。空なら規格は手で書く
 let SPECS = [];
 let UNITS = ["","本","枚","個","m","㎡","袋","式"];   // 先頭の "" は「単位」（未選択）。スプシ「マスター」のE列で置きかわる
@@ -178,7 +182,7 @@ const KEY_MASTER = "nippo-test.master.v1";   // スプシ「マスター」表�
 // ---- スプシの「マスター」表で、選択肢を置きかえる ----
 // 名前で選ぶので、id は "n:名前"。表から消えた名前でも、下書きの中では名前のまま残る
 let masterInfo = null;   // {at, counts} 最後に読みこんだ時刻
-const DEFAULT_LISTS = {w: WORKERS, c: CONTRACTORS, m: MATERIALS, s: SPECS, u: UNITS};   // 架空の一覧（もとに戻す用）
+const DEFAULT_LISTS = {w: WORKERS, c: CONTRACTORS, m: MATERIALS, mc: MAT_CATS, fw: FENCE_WORKS, s: SPECS, u: UNITS};   // 架空の一覧（もとに戻す用）
 const KEY_PASS = "nippo-test.pass.v1";   // 合言葉（このスマホの中にだけ覚える。プログラムには書かない）
 const getPass = () => { try { return localStorage.getItem(KEY_PASS) || ""; } catch(e){ return ""; } };
 let needPass = false;    // スプシから「合言葉がちがう」と言われたら true → 合言葉の画面を出す
@@ -191,7 +195,7 @@ const dailyLocked = () => { try { return !!getPass() && localStorage.getItem(KEY
 function lockOut(){
   needPass = true;
   try { localStorage.removeItem(KEY_PASS); localStorage.removeItem(KEY_MASTER); } catch(e){}
-  WORKERS = DEFAULT_LISTS.w; CONTRACTORS = DEFAULT_LISTS.c; MATERIALS = DEFAULT_LISTS.m; UNITS = DEFAULT_LISTS.u; SPECS = DEFAULT_LISTS.s; masterInfo = null;
+  WORKERS = DEFAULT_LISTS.w; CONTRACTORS = DEFAULT_LISTS.c; MATERIALS = DEFAULT_LISTS.m; UNITS = DEFAULT_LISTS.u; SPECS = DEFAULT_LISTS.s; MAT_CATS = DEFAULT_LISTS.mc; FENCE_WORKS = DEFAULT_LISTS.fw; masterInfo = null;
 }
 function applyMaster(m){
   if (!m) return;
@@ -200,6 +204,11 @@ function applyMaster(m){
   if (w.length) WORKERS = w.map(n=>({id:"n:"+n, name:n}));
   if (c.length) CONTRACTORS = [...c.map(n=>({id:"n:"+n, name:n})), {id:"other", name:"その他（入力）"}, {id:"none", name:"該当なし"}];
   if (mt.length) MATERIALS = mt;
+  // 分類とペアの材料（分類が空の材料は「その他」に入る）
+  const pairs = Array.isArray(m.materialCats) ? m.materialCats.map(p=>[String(p[0]||"").trim().slice(0,40), String(p[1]||"").trim().slice(0,40)]).filter(p=>p[1]) : [];
+  if (pairs.length) MAT_CATS = pairs; else if (mt.length) MAT_CATS = mt.map(n=>["",n]);
+  const fw = clean(m.fenceWorks).filter(x=>!/^その他/.test(x));
+  if (fw.length) FENCE_WORKS = fw;
   if (un.length) UNITS = ["", ...un];
   SPECS = sp;   // 空なら手で書く形にもどる
 }
@@ -464,7 +473,7 @@ function renderHome(){
     el("button",{class:"btn",style:"margin-top:6px",disabled:!ep,onclick:()=>loadMaster(true)},"いま読みこむ"),
     el("div",{class:"lab sec"},"合言葉"),
     el("div",{class:"small"}, getPass() ? "このスマホには合言葉が入っています。" : "このスマホには合言葉が入っていません（スプシ側でカギなしなら、そのまま使えます）。"),
-    el("div",{class:"small"},"合言葉は、スプシの「マスター」表のH2に書きます。変えると、全員もう一度入れることになります。"),
+    el("div",{class:"small"},"合言葉は、スプシの「マスター」表のJ2に書きます。変えると、全員もう一度入れることになります。"),
     el("button",{class:"btn",style:"margin-top:6px",disabled:!ep,onclick:()=>{ try{ localStorage.removeItem(KEY_PASS); }catch(e){} go("lock"); }},"合言葉を入れ直す"),
     el("label",{class:"check",style:"margin-top:6px"}, el("input",{type:"checkbox",checked:simulateFail,onchange:(e)=>{simulateFail=e.target.checked;}}),"送信を「失敗」にしてためす"),
     el("div",{class:"small"},"失敗したときに下書きが消えないかを確かめるためのスイッチです。"));
@@ -523,9 +532,14 @@ const matName = (m) => (isOtherMat(m.name) && (m.other||"").trim()) ? `${otherBa
 // マスターにない物を手で書けるように、一覧の最後に「その他」を必ず出す（マスターに「その他」だけの行があればそれを使う）
 const BARE_OTHER = /^その他([（(]\s*入力\s*[）)])?$/;
 const withOther = (list, label) => list.some(x=>BARE_OTHER.test(x)) ? list : [...list, label];
+// 分類の一覧（マスターのC列の順。最後に「その他」）と、分類ごとの材料
+const catList = () => { const cats=[]; MAT_CATS.forEach(([c])=>{ const k=c||"その他"; if (!cats.includes(k)) cats.push(k); }); if (!cats.includes("その他")) cats.push("その他"); return cats; };
+const matsOfCat = (cat) => MAT_CATS.filter(([c])=>(c||"その他")===cat).map(([,n])=>n);
+const isFenceCat = (cat) => /フェンス/.test(cat||"");
+const worksText = (m) => [...(isFenceCat(m.cat) ? (m.works||[]) : []), (m.work||"").trim()].filter(Boolean).join("・");
 const unitText = (m) => (isOtherMat(m.unit) ? (m.unitOther||"").trim() : (m.unit||""));
 const specText = (m) => (isOtherMat(m.spec) ? (m.specOther||"").trim() : (m.spec||"").trim());
-const matText = (m) => `${matName(m)||"（名前なし）"}${specText(m)?"／"+specText(m):""}${(m.work||"").trim()?"（"+m.work.trim()+"）":""} ${m.qty===""?"数量不明":m.qty+unitText(m)}`;
+const matText = (m) => `${m.cat?m.cat+"｜":""}${matName(m)||"（名前なし）"}${specText(m)?"／"+specText(m):""} ${m.qty===""?"数量不明":m.qty+unitText(m)}${worksText(m)?"（"+worksText(m)+"）":""}`;
 // 履歴に残す中身（写真は枚数だけ）
 function snapshot(d){
   return {rep: d.rep ? shortName(d.rep) : "", notes: d.notes,
@@ -643,15 +657,28 @@ function activityCard(a, i){
       }
     }
   }
-  // ④ 材料（1つの材料＝3行：材料 → 規格・数量・単位 → 作業内容）
+  // ④ 材料（分類 → 材料 → 規格・数量・単位 → 何をした）
   c.append(el("div",{class:"lab sec"},"材料（わかる分だけでOK）"));
   a.materials.forEach((mt, j) => {
     const dl = "dl-"+mt.id;
     c.append(el("div",{class:"mat"},
+      (()=>{
+        // 分類をえらぶと、その分類の材料だけが下の一覧に出る
+        const cats = catList();
+        const all = (mt.cat && !cats.includes(mt.cat)) ? [...cats, mt.cat] : cats;
+        const sel = el("select",{"data-cn":mt.id,style:"margin-bottom:6px",onchange:(e)=>{
+          mt.cat = e.target.value;
+          if (mt.name && !matsOfCat(mt.cat).includes(mt.name) && !isOtherMat(mt.name)){ mt.name=""; mt.other=""; }
+          if (!isFenceCat(mt.cat)) mt.works = [];
+          schedule(); render();
+        }}, el("option",{value:""},"分類をえらぶ"), all.map(h=>el("option",{value:h},h)));
+        sel.value = mt.cat || "";
+        return sel;
+      })(),
       el("div",{class:"row"},
         (()=>{
-          // 元請と同じ「選ぶ」形。マスターに「その他」がなければ最後に足す。前に書いた名前も残す
-          const opts = withOther(MATERIALS, "その他（入力）");
+          // 元請と同じ「選ぶ」形。分類をえらんでいれば、その分類の材料だけ。最後に「その他（入力）」
+          const opts = withOther(mt.cat ? matsOfCat(mt.cat) : MATERIALS, "その他（入力）");
           const all = (mt.name && !opts.includes(mt.name)) ? [...opts, mt.name] : opts;
           const sel = el("select",{"data-mn":mt.id,onchange:(e)=>{
             const was = isOtherMat(mt.name); mt.name=e.target.value; schedule();
@@ -661,7 +688,7 @@ function activityCard(a, i){
           return sel;
         })(),
         el("button",{class:"btn ghost danger",style:"flex:0 0 auto;min-height:40px;padding:4px 6px;font-size:14px",onclick:()=>{
-          if (!(mt.name||mt.spec||mt.qty||mt.work||mt.other) || confirm("この材料の行を削除しますか？")){ a.materials.splice(j,1); persist(); render(); }
+          if (!(mt.cat||mt.name||mt.spec||mt.qty||mt.work||mt.other||(mt.works||[]).length) || confirm("この材料の行を削除しますか？")){ a.materials.splice(j,1); persist(); render(); }
         }},"削除")),
       isOtherMat(mt.name) ? el("input",{type:"text",style:"margin-top:6px","data-mo":mt.id,value:mt.other||"",
         placeholder:`${otherBase(mt.name)||"材料"}の名前・メーカー（例：○○社 メッシュ）`,
@@ -691,11 +718,19 @@ function activityCard(a, i){
         placeholder:"単位を書く（例：ケース）",oninput:(e)=>{mt.unitOther=e.target.value; schedule();}}) : null,
       (SPECS.length && isOtherMat(mt.spec)) ? el("input",{type:"text",style:"margin-top:6px","data-so":mt.id,value:mt.specOther||"",
         placeholder:"規格を書く（例：H1200）",oninput:(e)=>{mt.specOther=e.target.value; schedule();}}) : null,
-      el("input",{type:"text",style:"margin-top:6px",placeholder:"作業内容（例：足場の組立）",value:mt.work||"",
+      isFenceCat(mt.cat) ? el("div",{style:"margin-top:8px"},
+        el("div",{class:"small"},"何をした（いくつでも）"),
+        el("div",{class:"chips small5"}, FENCE_WORKS.map(w =>
+          el("button",{type:"button",class:"chip"+((mt.works||[]).includes(w)?" on":""),onclick:()=>{
+            const cur = mt.works||[];
+            mt.works = cur.includes(w) ? cur.filter(x=>x!==w) : FENCE_WORKS.filter(x=>x===w||cur.includes(x));
+            schedule(); render();
+          }}, w)))) : null,
+      el("input",{type:"text",style:"margin-top:6px",placeholder:isFenceCat(mt.cat)?"ほかにしたこと（自由に）":"何をした（例：据え付け）",value:mt.work||"",
         oninput:(e)=>{mt.work=e.target.value; schedule();}})
     ));
   });
-  c.append(el("button",{class:"btn wide",style:"min-height:42px;margin-top:4px",onclick:()=>{a.materials.push({id:uid("m"),name:"",spec:"",qty:"",unit:"",work:"",other:"",specOther:"",unitOther:""}); persist(); render();}},"＋ 材料を追加"));
+  c.append(el("button",{class:"btn wide",style:"min-height:42px;margin-top:4px",onclick:()=>{a.materials.push({id:uid("m"),cat:"",name:"",spec:"",qty:"",unit:"",work:"",works:[],other:"",specOther:"",unitOther:""}); persist(); render();}},"＋ 材料を追加"));
 
   // ⑤ 現場の写真
   c.append(photoSection(a));
@@ -802,7 +837,7 @@ function validate(d){
     }
     a.materials.forEach((m,j)=>{
       if (m.qty!=="" && (isNaN(Number(m.qty)) || Number(m.qty)<0)) errs.push(`${n}：材料${j+1}の数量は0以上の数にしてください`);
-      if (!m.name.trim() && (m.spec||m.qty||(m.work||"").trim())) errs.push(`${n}：材料${j+1}の材料名を入れてください（いらない行なら削除）`);
+      if (!m.name.trim() && (m.cat||m.spec||m.qty||(m.work||"").trim()||(m.works||[]).length)) errs.push(`${n}：材料${j+1}の材料名を入れてください（いらない行なら削除）`);
       if (isOtherMat(m.unit) && !(m.unitOther||"").trim()) errs.push(`${n}：材料${j+1}の単位を書いてください`);
       if (isOtherMat(m.spec) && !(m.specOther||"").trim()) errs.push(`${n}：材料${j+1}の規格を書いてください`);
       if (isOtherMat(m.name) && !(m.other||"").trim()) errs.push(`${n}：材料${j+1}の「${otherBase(m.name)||"その他"}」の名前・メーカーを書いてください`);
