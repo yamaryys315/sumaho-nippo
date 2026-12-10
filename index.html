@@ -1531,6 +1531,27 @@ function renderBar(){
 
 render();
 loadMaster(false);   // 開くたびにマスター表を読みにいく（失敗したら前の一覧のまま）
+
+// ===== 自動で最新にする =====
+// ホーム画面に追加したアイコンは、前の版を覚えていて古い画面を出すことがある。
+// 開いたとき・アプリに戻ったときに、公開中の版の番号をこっそり確かめ、ちがえば読みこみ直す（入力中は待つ）
+const APP_VERSION = "2026-12-10-a";
+async function checkUpdate(){
+  if (!/\.github\.io$/.test(location.hostname)) return;   // Macの試作では動かさない
+  if (screen === "edit" || screen === "confirm" || sending) return;   // 書いている途中・送る途中は読みこみ直さない
+  try {
+    const r = await fetch(location.pathname + "?vcheck=" + Date.now(), {cache:"no-store"});
+    const m = (await r.text()).match(/APP_VERSION = "([^"]+)"/);
+    if (!m || m[1] === APP_VERSION) return;
+    let tried = ""; try { tried = sessionStorage.getItem("nippo-test.updtry") || ""; } catch(e){}
+    if (tried === m[1]) return;   // 1回ためして同じなら、くり返さない
+    try { sessionStorage.setItem("nippo-test.updtry", m[1]); } catch(e){}
+    const q = new URLSearchParams(location.search); q.set("v", m[1]);
+    location.replace(location.pathname + "?" + q.toString().replace(/=(?=&|$)/g, "") + location.hash);
+  } catch(e){}
+}
+checkUpdate();
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(); });
 </script>
 </body>
 </html>
