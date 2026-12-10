@@ -184,6 +184,10 @@ body{background:var(--bg)}
 .fold>.fbody{padding:0 14px 14px}
 .sdel{margin-top:12px;text-align:right}
 body.wide .wrap{max-width:1100px}
+.etitle.kanri{background:#f3e3d3;margin-top:4px}
+.etitle.kanri b{color:#7a4422;font-size:22px}
+body.wide .mtabs{background:#f3e9df}
+body.wide .mtabs .tab.on{background:#9a5a32;color:#fff}
 .mtabs{grid-template-columns:repeat(4,1fr)!important;position:sticky;top:0;z-index:5}
 .mtabs .tab{font-size:15px;min-height:42px}
 .mada{background:var(--warn-bg);border:1px solid var(--warn);border-radius:14px;padding:8px 12px;margin:6px 0 4px;color:var(--warn);font-size:14px}
@@ -708,10 +712,9 @@ function rangeState(){
   return true;
 }
 function renderMiru(){
-  app.append(el("div",{class:"etop"},
-    el("button",{class:"btn ghost",onclick:()=>{ try { sessionStorage.removeItem("nippo-test.miru"); } catch(e){} go("home"); }},"← 日報アプリへ"),
-    el("span",{class:"dt"},"担当者用")));
-  app.append(el("div",{class:"etitle"}, el("b",{},"日報を見る"), el("span",{},"担当者用")));
+  // 管理者画面：職人さんの画面（青）と見分けやすいよう、茶色系。日報アプリへ移るボタンは置かない
+  app.append(el("div",{class:"etitle kanri"}, el("b",{},"業務日報 管理者画面")));
+  document.title = "業務日報 管理者画面";
   const T = [["day","日報"],["person","人ごと"],["site","現場"],["set","設定"]];
   app.append(el("div",{class:"tabs mtabs"}, T.map(([k,l])=>el("button",{class:"tab"+(miruTab===k?" on":""),onclick:()=>{ miruTab = k; render(); window.scrollTo(0,0); }},l))));
   if (miruTab==="person") return renderPerson();
