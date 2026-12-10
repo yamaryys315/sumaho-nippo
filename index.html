@@ -185,22 +185,22 @@ body{background:var(--bg)}
 .sdel{margin-top:12px;text-align:right}
 body.wide .wrap{max-width:1100px}
 /* 管理者画面は、職人さんの画面（青）と分けて、明るいアースカラーの赤ピンク */
-/* タイトルとタブは赤ピンク、タブの中身は黄色オレンジ */
-body.wide{--bg:#fff3d6;--soft:#ffe7b3;--line:#f3cf8e;--main:#ef8f2f;--main-ink:#fff;--sub:#8f7556;--ink:#45362a;background:var(--bg)}
-body.wide .btn{border-color:var(--line)}
-body.wide .mirucard,body.wide .setbox{background:#fffcf2}
-body.wide .mada{background:#ffe2b8;border-color:#f2a54a;color:#b0600f}
-body.wide .hsite{background:#fff1d4}
-body.wide .ktable{background:#fffdf7}
-body.wide .ktable th{background:#ffe6b8!important;color:#8a5a1c}
-body.wide .setbox .chips2 span{background:#ffe9bf}
-body.wide .sitechips button{background:#fff3d6;border-color:#f6d39a}
-.etitle.kanri{background:#ffd9cf;margin-top:4px}
-.etitle.kanri b{color:#b8473c;font-size:22px}
-body.wide .mtabs{background:#ffe9e2}
-body.wide .mtabs .tab{color:#a5766c}
-body.wide .mtabs .tab.on{background:#ec7a6a;color:#fff}
-body.wide .mirucard{border-color:var(--line)}
+/* 管理者画面の色：D ローズ×グレージュ（職人さんの画面の青と見分けやすく、色は1つにしぼる） */
+body.wide{--bg:#f5f1ee;--soft:#efe7e2;--line:#e6ddd7;--main:#c9646e;--main-ink:#fff;--sub:#857a74;--ink:#3f3533;--warn:#a3474f;--warn-bg:#f8e6e7;background:var(--bg)}
+body.wide .btn,body.wide .btn:not(.main):not(.danger):not(.addsite):not(.ghost){border-color:#e3c9cb}
+body.wide .btn.main{box-shadow:none}
+body.wide .mirucard,body.wide .setbox,body.wide .ktable{background:#fff}
+body.wide .ktable th{background:#efe7e2!important;color:#a3474f}
+body.wide .ktable tr.sub td{background:#faf6f4}
+body.wide .mada{background:#f8e6e7;border-color:#e9c3c6;color:#a3474f}
+body.wide .hsite{background:#faf6f4}
+body.wide .setbox .chips2 span{background:#efe7e2}
+body.wide .sitechips button{background:#fff;border-color:#e6ddd7;color:#3f3533}
+.etitle.kanri{background:#f3dcdc;margin-top:4px}
+.etitle.kanri b{color:#a3474f;font-size:22px}
+body.wide .mtabs{background:#ebe4df}
+body.wide .mtabs .tab{color:#857a74}
+body.wide .mtabs .tab.on{background:#c9646e;color:#fff}
 .mtabs{grid-template-columns:repeat(4,1fr)!important;position:sticky;top:0;z-index:5}
 .mtabs .tab{font-size:15px;min-height:42px}
 .mada{background:var(--warn-bg);border:1px solid var(--warn);border-radius:14px;padding:8px 12px;margin:6px 0 4px;color:var(--warn);font-size:14px}
@@ -725,7 +725,7 @@ function rangeState(){
   return true;
 }
 function renderMiru(){
-  // 管理者画面：職人さんの画面（青）と見分けやすいよう、赤ピンク系（アースカラー明るめ）。日報アプリへ移るボタンは置かない
+  // 管理者画面：職人さんの画面（青）と見分けやすいよう、ローズ×グレージュ。日報アプリへ移るボタンは置かない
   app.append(el("div",{class:"etitle kanri"}, el("b",{},"業務日報 管理者画面")));
   document.title = "業務日報 管理者画面";
   const T = [["day","日報"],["person","人ごと"],["site","現場"],["set","設定"]];
@@ -864,7 +864,7 @@ function listBox(key, title, hint){
   const inp = el("input",{type:"text",placeholder:"足す名前"});
   const add = () => { const v = inp.value.trim(); if (!v) return; if (vals.includes(v)){ alert("もうあります"); return; } saveMasterKey(key, [...vals, v], `「${v}」を足しました`); };
   return el("div",{class:"setbox"}, el("h3",{},title), hint ? el("div",{class:"small",style:"margin-bottom:6px"},hint) : null,
-    el("div",{class:"chips2"}, vals.length ? vals.map(v=>el("span",{}, v, el("button",{"aria-label":v+"を消す",onclick:()=>{ if (confirm(`「${v}」を一覧から消しますか？\n（今までの日報はそのまま残ります）`)) saveMasterKey(key, vals.filter(x=>x!==v), `「${v}」を消しました`); }},"×"))) : el("span",{class:"small",style:"background:none"},"まだありません")),
+    el("div",{class:"chips2"}, vals.length ? vals.map(v=>el("span",{}, v, el("button",{"aria-label":v+"を消す",onclick:()=>{ if (confirm(`「${v}」を消していいですか？\n\n押すと、スプレッドシートの「マスター」からも消えます。\n（今までの日報は、そのまま残ります）`)) saveMasterKey(key, vals.filter(x=>x!==v), `「${v}」を消しました`); }},"×"))) : el("span",{class:"small",style:"background:none"},"まだありません")),
     el("div",{class:"addrow"}, inp, el("button",{class:"btn",onclick:add},"＋ 足す")),
     setMsg[key] ? el("div",{class:"small",style:"margin-top:6px;color:"+(setMsg[key].ok?"#2e7d5b":"var(--warn)")}, setMsg[key].t) : null);
 }
@@ -876,7 +876,7 @@ function matBox(){
   const ni = el("input",{type:"text",placeholder:"種類"});
   const add = () => { const c = ci.value.trim(), n = ni.value.trim(); if (!n){ alert("種類を入れてください"); return; } if (pairs.some(p=>p[0]===c&&p[1]===n)){ alert("もうあります"); return; } saveMasterKey("materialCats", [...pairs, [c,n]], `「${[c,n].filter(Boolean).join("｜")}」を足しました`); };
   return el("div",{class:"setbox"}, el("h3",{},"材料（分類｜種類）"),
-    el("div",{class:"chips2"}, pairs.length ? pairs.map(p=>{ const lab = p.filter(Boolean).join("｜"); return el("span",{}, lab, el("button",{"aria-label":lab+"を消す",onclick:()=>{ if (confirm(`「${lab}」を一覧から消しますか？\n（今までの日報はそのまま残ります）`)) saveMasterKey("materialCats", pairs.filter(x=>!(x[0]===p[0]&&x[1]===p[1])), `「${lab}」を消しました`); }},"×")); }) : el("span",{class:"small",style:"background:none"},"まだありません")),
+    el("div",{class:"chips2"}, pairs.length ? pairs.map(p=>{ const lab = p.filter(Boolean).join("｜"); return el("span",{}, lab, el("button",{"aria-label":lab+"を消す",onclick:()=>{ if (confirm(`「${lab}」を消していいですか？\n\n押すと、スプレッドシートの「マスター」からも消えます。\n（今までの日報は、そのまま残ります）`)) saveMasterKey("materialCats", pairs.filter(x=>!(x[0]===p[0]&&x[1]===p[1])), `「${lab}」を消しました`); }},"×")); }) : el("span",{class:"small",style:"background:none"},"まだありません")),
     el("datalist",{id:"catlist"}, cats.map(c=>el("option",{value:c}))),
     el("div",{class:"addrow"}, ci, ni, el("button",{class:"btn",onclick:add},"＋ 足す")),
     setMsg.materialCats ? el("div",{class:"small",style:"margin-top:6px;color:"+(setMsg.materialCats.ok?"#2e7d5b":"var(--warn)")}, setMsg.materialCats.t) : null);
