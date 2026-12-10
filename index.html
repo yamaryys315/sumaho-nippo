@@ -350,6 +350,16 @@ function newDraft(){
 
 // ---- 状態 ----
 let drafts = loadAll(KEY_DRAFTS);
+// 消した下書きの印。古いタブ（裏に残った画面）が保存しても、消した下書きを生き返らせない
+const KEY_GONE = "nippo-test.gone.v1";
+const isGone = (id) => !!loadAll(KEY_GONE)[id];
+function freshDrafts(){ const all = loadAll(KEY_DRAFTS), gone = loadAll(KEY_GONE); for (const id of Object.keys(all)) if (gone[id]) delete all[id]; return all; }
+function removeDraft(id){
+  const gone = loadAll(KEY_GONE); gone[id] = Date.now();
+  const cut = Date.now() - 60*24*3600*1000; for (const k of Object.keys(gone)) if (gone[k] < cut) delete gone[k];   // 60日たった印は捨てる
+  saveAll(KEY_GONE, gone);
+  drafts = freshDrafts(); delete drafts[id]; saveAll(KEY_DRAFTS, drafts);
+}
 let cur = null;          // 編集中の下書き
 let screen = "home";
 let saveTimer = null;
@@ -359,7 +369,9 @@ let simulateFail = false;
 
 function persist(){
   if (!cur) return;
+  if (isGone(cur.id)) { drafts = freshDrafts(); return; }   // ほかの画面で消した下書きは、保存しなおさない
   cur.updatedAt = Date.now();
+  drafts = freshDrafts();   // ほかの画面での削除・保存を読みこんでから、自分の分だけ書く
   drafts[cur.id] = cur;
   const ok = saveAll(KEY_DRAFTS, drafts);
   saveFailed = !ok;
@@ -369,7 +381,15 @@ function persist(){
 function schedule(){ clearTimeout(saveTimer); saveTimer = setTimeout(persist, 600); }
 
 // ページを閉じる・裏に回すときにも保存
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && screen==="edit") persist(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden" && screen==="edit") persist();
+  // 戻ってきたとき：編集中の下書きがほかで消されていたらホームへ。ホームなら一覧を最新に
+  if (document.visibilityState === "visible"){
+    if (screen==="edit" && cur && isGone(cur.id)) { clearTimeout(saveTimer); cur = null; go("home"); }
+    else if (screen==="home") render();
+  }
+});
+window.addEventListener("storage", (e) => { if (e.key===KEY_DRAFTS || e.key===KEY_GONE){ if (screen==="home") render(); } });
 window.addEventListener("pagehide", () => { if (screen==="edit") persist(); });
 
 // ============================================================
@@ -422,6 +442,7 @@ const isKanri = () => { try { return sessionStorage.getItem("nippo-test.kanri") 
 const getEndpoint = () => { try { return localStorage.getItem(KEY_ENDPOINT) || ""; } catch(e){ return ""; } };
 
 function renderHome(){
+  drafts = freshDrafts();   // いつも保存されている最新の中身で一覧を出す
   app.append(el("div",{class:"tabs"},
     el("button",{class:"tab"+(tab==="nippo"?" on":""),onclick:()=>{tab="nippo"; render();}},"業務日報"),
     el("button",{class:"tab"+(tab==="rireki"?" on":""),onclick:()=>{tab="rireki"; render();}},"履歴")));
@@ -442,7 +463,7 @@ function renderHome(){
       el("div",{style:"display:flex;flex-direction:column;gap:6px;flex:0 0 auto"},
         el("button",{class:"btn main",onclick:()=>{cur=d; lastSaved=d.updatedAt; go("edit");}},"続きを書く"),
         el("button",{class:"btn ghost danger",onclick:()=>{
-          if (confirm(`${fmtDate(d.date)} の下書きを削除しますか？\n写真も消えます。削除すると元に戻せません。`)){ deleteDraftPhotos(d); delete drafts[d.id]; saveAll(KEY_DRAFTS,drafts); render(); }
+          if (confirm(`${fmtDate(d.date)} の下書きを削除しますか？\n写真も消えます。削除すると元に戻せません。`)){ deleteDraftPhotos(d); removeDraft(d.id); render(); }
         }},"削除"))
     ));
   }
@@ -941,8 +962,7 @@ async function send(){
 
   // 「受け付けた」と確認できてから下書きを消す
   deleteDraftPhotos(cur);
-  delete drafts[cur.id];
-  saveAll(KEY_DRAFTS, drafts);
+  removeDraft(cur.id);
   sending = false;
   cur = null;
   screen = "done";
