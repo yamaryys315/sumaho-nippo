@@ -501,7 +501,11 @@ function renderHistory(){
 }
 
 // 材料1行を文にする：材料名／規格（作業内容） 数量
-const matText = (m) => `${m.name||"（名前なし）"}${m.spec?"／"+m.spec:""}${(m.work||"").trim()?"（"+m.work.trim()+"）":""} ${m.qty===""?"数量不明":m.qty+(m.unit||"")}`;
+// 「フェンス（その他）」のように「その他」を含む材料を選ぶと、名前を書く欄が出る
+const isOtherMat = (name) => /その他/.test(name||"");
+const otherBase = (name) => String(name||"").replace(/[（(]\s*その他\s*[）)]/g,"").replace(/その他/g,"").trim();
+const matName = (m) => (isOtherMat(m.name) && (m.other||"").trim()) ? `${otherBase(m.name)}${otherBase(m.name)?"：":""}${m.other.trim()}` : m.name;
+const matText = (m) => `${matName(m)||"（名前なし）"}${m.spec?"／"+m.spec:""}${(m.work||"").trim()?"（"+m.work.trim()+"）":""} ${m.qty===""?"数量不明":m.qty+(m.unit||"")}`;
 // 履歴に残す中身（写真は枚数だけ）
 function snapshot(d){
   return {rep: d.rep ? shortName(d.rep) : "", notes: d.notes,
@@ -625,11 +629,17 @@ function activityCard(a, i){
     const dl = "dl-"+mt.id;
     c.append(el("div",{class:"mat"},
       el("div",{class:"row"},
-        el("input",{type:"text",list:dl,placeholder:"材料（えらぶ・書く）",value:mt.name,oninput:(e)=>{mt.name=e.target.value; schedule();}}),
+        el("input",{type:"text",list:dl,placeholder:"材料（えらぶ・書く）",value:mt.name,oninput:(e)=>{
+          const was = isOtherMat(mt.name); mt.name=e.target.value; schedule();
+          if (was !== isOtherMat(mt.name)){ render(); const f=document.querySelector(isOtherMat(mt.name)?`[data-mo="${mt.id}"]`:`[data-mn="${mt.id}"]`); if (f) f.focus(); }
+        },"data-mn":mt.id}),
         el("button",{class:"btn ghost danger",style:"flex:0 0 auto;min-height:40px;padding:4px 6px;font-size:14px",onclick:()=>{
-          if (!(mt.name||mt.spec||mt.qty||mt.work) || confirm("この材料の行を削除しますか？")){ a.materials.splice(j,1); persist(); render(); }
+          if (!(mt.name||mt.spec||mt.qty||mt.work||mt.other) || confirm("この材料の行を削除しますか？")){ a.materials.splice(j,1); persist(); render(); }
         }},"削除")),
       el("datalist",{id:dl}, MATERIALS.map(h=>el("option",{value:h}))),
+      isOtherMat(mt.name) ? el("input",{type:"text",style:"margin-top:6px","data-mo":mt.id,value:mt.other||"",
+        placeholder:`${otherBase(mt.name)||"材料"}の名前・メーカー（例：○○社 メッシュ）`,
+        oninput:(e)=>{mt.other=e.target.value; schedule();}}) : null,
       el("div",{class:"grid3",style:"margin-top:6px"},
         el("input",{type:"text",placeholder:"規格",value:mt.spec,oninput:(e)=>{mt.spec=e.target.value; schedule();}}),
         el("input",{type:"number",inputmode:"decimal",min:"0",step:"any",placeholder:"数量",value:mt.qty,
@@ -639,7 +649,7 @@ function activityCard(a, i){
         oninput:(e)=>{mt.work=e.target.value; schedule();}})
     ));
   });
-  c.append(el("button",{class:"btn wide",style:"min-height:42px;margin-top:4px",onclick:()=>{a.materials.push({id:uid("m"),name:"",spec:"",qty:"",unit:"",work:""}); persist(); render();}},"＋ 材料を追加"));
+  c.append(el("button",{class:"btn wide",style:"min-height:42px;margin-top:4px",onclick:()=>{a.materials.push({id:uid("m"),name:"",spec:"",qty:"",unit:"",work:"",other:""}); persist(); render();}},"＋ 材料を追加"));
 
   // ⑤ 現場の写真
   c.append(photoSection(a));
@@ -747,6 +757,7 @@ function validate(d){
     a.materials.forEach((m,j)=>{
       if (m.qty!=="" && (isNaN(Number(m.qty)) || Number(m.qty)<0)) errs.push(`${n}：材料${j+1}の数量は0以上の数にしてください`);
       if (!m.name.trim() && (m.spec||m.qty||(m.work||"").trim())) errs.push(`${n}：材料${j+1}の材料名を入れてください（いらない行なら削除）`);
+      if (isOtherMat(m.name) && !(m.other||"").trim()) errs.push(`${n}：材料${j+1}の「${otherBase(m.name)||"その他"}」の名前・メーカーを書いてください`);
     });
   });
   return errs;
