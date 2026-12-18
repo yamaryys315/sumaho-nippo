@@ -276,6 +276,13 @@ details.hrow summary b{flex:0 0 auto}
 .wrow.on{border:2px solid var(--main);background:var(--soft);color:var(--ink);font-weight:700}
 .wrow.on .wck{display:inline}
 .wmore{background:none;border:none;color:var(--sub);font-size:15px;padding:10px 4px 2px;text-decoration:underline;cursor:pointer;font-family:inherit;text-align:left}
+.mcard{padding:4px 0}
+.mcard + .mcard{border-top:1px dashed var(--line);margin-top:4px;padding-top:6px}
+.mcard .mcat{display:inline-block;font-size:12px;line-height:1.5;padding:0 8px;border-radius:6px;background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+.mcard .mname{font-size:16px;margin-top:2px}
+.mcard .mname b{font-weight:700}
+.mcard .mqty{margin-left:10px;font-weight:700}
+.mcard .msub{font-size:14px;color:var(--sub)}
 /* 買った材料・納品書 */
 .buy{background:#f3f7fb;border:1px solid #d3e2ee;border-radius:10px;padding:10px;margin:8px 0}
 .buy.dn{background:#f6f4fb;border-color:#ddd5ee}
@@ -304,7 +311,7 @@ details.hrow summary b{flex:0 0 auto}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-l";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-m";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -902,6 +909,17 @@ async function loadRange(){
   render();
 }
 // 材料シートがない前の日報：「材料」の文章から読みとる（ﾌｪﾝｽ｜ﾒｯｼｭﾌｪﾝｽ／H1200 5枚（取付作業））
+// 材料を見やすく：分類のラベル＋名前と数＋（規格・作業）。半角カナは全角に（2026-12-18-m）
+const nk = (t) => String(t||"").normalize("NFKC").trim();
+function matCard(p){
+  const cat = nk(p.cat), name = nk(p.name), q = nk(p.qty) ? nk(p.qty)+nk(p.unit) : "";
+  const sub = [nk(p.spec), nk(p.works)].filter(Boolean).join("・");
+  return el("div",{class:"mcard"},
+    (cat && cat!==name) ? el("span",{class:"mcat"}, cat) : null,
+    el("div",{class:"mname"}, el("b",{}, name || cat || ""), q ? el("span",{class:"mqty"}, q) : null),
+    sub ? el("div",{class:"msub"}, sub) : null);
+}
+const matCards = (texts) => parseMatText(texts.join("、")).map(matCard);
 function parseMatText(txt){
   return String(txt||"").split("、").map(x=>x.trim()).filter(Boolean).map(x=>{
     let works = ""; const w = x.match(/（([^（）]*)）$/); if (w){ works = w[1]; x = x.slice(0, w.index); }
@@ -984,7 +1002,7 @@ function renderDay(){
           el("tr",{}, el("td",{},"元請"), el("td",{}, x.contractor||"—")),
           el("tr",{}, el("td",{},"現場"), el("td",{}, x.site||"—")),
           el("tr",{}, el("td",{},"人と時間"), el("td",{}, x.workers.map(w=>el("div",{}, `${w.name}　${w.start||"?"}〜${w.end||"?"}`)))),
-          el("tr",{}, el("td",{},"材料"), el("td",{}, x.materials ? String(x.materials).split("、").map(m=>el("div",{},m)) : "なし")),
+          el("tr",{}, el("td",{},"材料"), el("td",{}, x.materials ? matCards([String(x.materials)]) : "なし")),
           el("tr",{}, el("td",{},"写真"), el("td",{}, Number(x.photos) ? `${x.photos}枚（まだ届きません）` : "なし")),
           ...docRows(x.docs))));
     });
@@ -1182,7 +1200,7 @@ function renderHistory(){
             el("tr",{}, el("td",{},"現場"), el("td",{}, x.site||"—")),
             x.content ? el("tr",{}, el("td",{},"内容"), el("td",{style:"white-space:pre-wrap"}, x.content)) : null,
             el("tr",{}, el("td",{},"人と時間"), el("td",{}, x.workers.map(w=>el("div",{}, w)))),
-            el("tr",{}, el("td",{},"材料"), el("td",{}, x.materials.length ? x.materials.map(m=>el("div",{},m)) : "なし")),
+            el("tr",{}, el("td",{},"材料"), el("td",{}, x.materials.length ? matCards(x.materials) : "なし")),
             el("tr",{}, el("td",{},"写真"), el("td",{}, x.photos ? `${x.photos}枚（このスマホには残っていません）` : "なし")),
             (x.buys||[]).length ? el("tr",{}, el("td",{},"買った材料"), el("td",{}, x.buys.map(t=>el("div",{},t)))) : null,
             (x.dns||[]).length ? el("tr",{}, el("td",{},"納品書"), el("td",{}, x.dns.map(t=>el("div",{},t)))) : null)));
@@ -1805,7 +1823,7 @@ function renderConfirm(){
       el("tr",{}, el("td",{},"現場"), el("td",{}, a.site||"—")),
       el("tr",{}, el("td",{},"人と時間"), el("td",{}, siteWorkers(d,a).length ? siteWorkers(d,a).map(w=>{
         const t=effective(a,w); return el("div",{}, `${workerName(w)}　${t.start||"?"}〜${t.end||"?"}`);}) : "—")),
-      el("tr",{}, el("td",{},"材料"), el("td",{}, a.materials.filter(hasMat).length ? a.materials.filter(hasMat).map(m=>el("div",{}, matText(m))) : "なし")),
+      el("tr",{}, el("td",{},"材料"), el("td",{}, a.materials.filter(hasMat).length ? matCards(a.materials.filter(hasMat).map(matText)) : "なし")),
       el("tr",{}, el("td",{},"写真"), el("td",{}, (a.photos||[]).length ?
         el("div",{class:"photos small"}, a.photos.map(p=>thumb(p.id))) : "なし")),
       (a.buys||[]).filter(buyHas).length ? el("tr",{}, el("td",{},"買った材料"), el("td",{}, a.buys.filter(buyHas).map(b=>el("div",{style:"margin-bottom:4px"},
