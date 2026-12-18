@@ -349,7 +349,7 @@ details.howto li{margin:3px 0}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-u";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-v";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -373,6 +373,9 @@ let MATERIALS = MAT_CATS.map(x=>x[1]);
 let FENCE_WORKS = ["取り付け","加工","柱たて"];
 // 規格の候補（スプシ「マスター」のD列）。空なら規格は手で書く
 let SPECS = [];
+// 分類ごとの規格（2026-12-18-v）：基礎ブロックを選んだら、この2つ＋その他から選ぶ
+const CAT_SPECS = {"基礎ブロック": ["□180✖450","□250✖250"]};
+const specsFor = (mt) => { const k = Object.keys(CAT_SPECS).find(c => (mt.cat||"").includes(c) || (mt.name||"").includes(c)); return k ? CAT_SPECS[k] : SPECS; };
 let UNITS = ["","本","枚","個","m","㎡","袋","式"];
 // 休み・遅刻などの種類（スプシ「マスター」のH列で置きかわる。最後に必ず「その他」）
 let LEAVE_TYPES = ["1日休み","午前休み","午後休み","遅刻","早退"];
@@ -1623,9 +1626,9 @@ function activityCard(a, i){
         placeholder:`${otherBase(mt.name)||"材料"}の名前・メーカー（例：○○社 メッシュ）`,
         oninput:(e)=>{mt.other=e.target.value; schedule();}}) : null,
       el("div",{class:"grid3",style:"margin-top:6px"},
-        SPECS.length ? (()=>{
+        specsFor(mt).length ? (()=>{
           // マスターに規格があれば「選ぶ」形。「その他」を選ぶと自由に書く欄が出る
-          const opts = withOther(SPECS, "その他");
+          const opts = withOther(specsFor(mt), "その他");
           const all = (mt.spec && !opts.includes(mt.spec)) ? [...opts, mt.spec] : opts;
           const sel = el("select",{"data-sn":mt.id,onchange:(e)=>{
             const was = isOtherMat(mt.spec); mt.spec=e.target.value; schedule();
@@ -1645,7 +1648,7 @@ function activityCard(a, i){
           }}, all.map(u=>el("option",{value:u},u||"単位"))); s.value=mt.unit||""; return s;})()),
       isOtherMat(mt.unit) ? el("input",{type:"text",style:"margin-top:6px","data-uo":mt.id,value:mt.unitOther||"",
         placeholder:"単位を書く（例：ケース）",oninput:(e)=>{mt.unitOther=e.target.value; schedule();}}) : null,
-      (SPECS.length && isOtherMat(mt.spec)) ? el("input",{type:"text",style:"margin-top:6px","data-so":mt.id,value:mt.specOther||"",
+      (specsFor(mt).length && isOtherMat(mt.spec)) ? el("input",{type:"text",style:"margin-top:6px","data-so":mt.id,value:mt.specOther||"",
         placeholder:"規格を書く（例：H1200）",oninput:(e)=>{mt.specOther=e.target.value; schedule();}}) : null,
       isFenceCat(mt.cat) ? el("div",{style:"margin-top:8px"},
         el("div",{class:"small"},"何をした（いくつでも）"),
