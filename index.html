@@ -270,6 +270,7 @@ details.hrow summary b{flex:0 0 auto}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
+const APP_VERSION = "2026-12-18-c";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -339,8 +340,10 @@ function applyMaster(m){
 (function(){
   try { const s = JSON.parse(localStorage.getItem(KEY_MASTER)||"null"); if (s && s.master){ applyMaster(s.master); masterInfo = s; } } catch(e){}
 })();
+let masterLoad = "";   // "loading" / "failed"：会社の一覧をまだ1回も読めていないときの様子
 async function loadMaster(manual){
   const ep = getEndpoint(); if (!ep) { if (manual) alert("送り先が入っていないので、読みこめません。"); return; }
+  if (!masterInfo){ masterLoad = "loading"; if (screen==="home" || screen==="owner" || screen==="leave") render(); }
   try {
     const r = await fetchWithTimeout(ep + "?master=1&pass=" + encodeURIComponent(getPass()), {method:"GET"}, 20000);
     const j = await r.json();
@@ -354,12 +357,13 @@ async function loadMaster(manual){
     const cnt = (a,skip) => new Set((a||[]).map(x=>String(x).trim()).filter(x=>x && x!==skip)).size;
     s.counts = [cnt(m.workers), cnt(m.contractors), cnt(m.materials), cnt(m.units), cnt(m.specs)];
     try { localStorage.setItem(KEY_MASTER, JSON.stringify(s)); } catch(e){}
-    masterInfo = s;
-    if (screen==="home" || screen==="owner") render();
+    masterInfo = s; masterLoad = "";
+    if (screen==="home" || screen==="owner" || screen==="leave") render();
     if (manual) alert(`マスター表を読みこみました。\n作業者 ${s.counts[0]}人・元請 ${s.counts[1]}社・材料 ${s.counts[2]}個・規格 ${s.counts[4]||0}個・単位 ${s.counts[3]||0}個`);
     return true;
   } catch(e){
     if (manual) alert("マスター表を読みこめませんでした。前に読んだ一覧のまま使います。\n" + e.message);
+    if (!masterInfo){ masterLoad = "failed"; if (screen==="home" || screen==="owner" || screen==="leave") render(); }
     return null;   // 電波がないなど。合言葉のせいではない
   }
 }
@@ -530,6 +534,8 @@ function render(){
   if (screen!=="edit" && screen!=="miru") app.append(el("div",{class:"banner"}, getEndpoint() ? "試作版です。送った日報は、スプレッドシートに届きます。" : "これは試作品です。名前・会社名はすべて架空です。送信しても会社には届きません。"));
   if (!storageOK) app.append(el("div",{class:"banner warn"},"このブラウザでは下書きを保存できません。プライベートモードやLINEの中のブラウザでは保存できないことがあります。SafariかChromeで開き直してください。"));
   if ((screen==="home" || screen==="miru" || screen==="owner" || screen==="leave") && (needPass || dailyLocked())) screen = "lock";
+  // 会社につながっているのに、まだ会社の一覧を読めていないときは、見本（架空）の名前を出さずに「読みこみ中」を出す
+  if ((screen==="home" || screen==="owner" || screen==="leave") && getEndpoint() && !masterInfo){ renderConnecting(); renderBar(); return; }
   if (screen==="home" && storageOK && !getOwner()) screen = "owner";   // はじめての人には「このスマホはだれの？」を先に聞く
   if (screen==="owner") renderOwner();
   if (screen==="leave") renderLeave();   // 合言葉がちがうと言われたら、はじめの画面のかわりに合言葉の画面
@@ -562,6 +568,15 @@ function renderLock(){
     el("h2",{},"合言葉を入れてください"),
     el("div",{class:"small",style:"margin-bottom:8px"},"担当者から聞いた合言葉です。1日1回、その日はじめて開いたときに聞きます。"),
     inp, el("div",{style:"margin-top:10px"}, btn)));
+}
+
+// ---- 会社の一覧を読みこみ中 ----
+function renderConnecting(){
+  const failed = masterLoad === "failed";
+  app.append(el("div",{class:"card",style:"text-align:center"},
+    el("h2",{}, failed ? "会社につながりませんでした" : "会社の一覧を読みこんでいます…"),
+    el("div",{class:"small",style:"margin:6px 0 10px"}, failed ? "電波のよい所で、下のボタンを押してください。" : "はじめて開いたときは、少し時間がかかります（30秒ほど）。"),
+    failed ? el("button",{class:"btn main wide big",onclick:()=>loadMaster(false)},"もう一度つなぐ") : null));
 }
 
 // ---- このスマホの持ち主をえらぶ（はじめに1回だけ） ----
@@ -671,7 +686,7 @@ function renderHome(){
     el("button",{class:"tab"+(tab==="nippo"?" on":""),onclick:()=>{tab="nippo"; render();}},"業務日報"),
     el("button",{class:"tab"+(tab==="rireki"?" on":""),onclick:()=>{tab="rireki"; render();}},"履歴")));
   if (getOwner()) app.append(el("div",{class:"small",style:"text-align:right;margin:-4px 4px 8px"},`このスマホ：${getOwner()}さん`));
-  if (tab==="rireki") return renderHistory();
+  if (tab==="rireki"){ renderHistory(); app.append(verLine()); return; }
 
   // いちばん上：新しい日報
   app.append(el("button",{class:"btn main wide big",onclick:()=>{cur=newDraft(); persist(); go("edit");}},"＋ 新しい日報を書く"));
@@ -695,6 +710,7 @@ function renderHome(){
   }
   app.append(c);
 
+  app.append(verLine());
   // 担当者用の設定（ふだんは出さない。…/#kanri で開いたときだけ出る）
   if (!isKanri()) return;
   const ep = getEndpoint();
@@ -1663,13 +1679,14 @@ function renderBar(){
   catch(e){ alert("送り先を保存できませんでした。"); }
 })();
 
+// 前の版で、見本（架空）の名前を持ち主にえらんでしまったスマホは、えらび直してもらう
+if (getEndpoint() && /（架空）$/.test(getOwner())) { try { localStorage.removeItem(KEY_OWNER); } catch(e){} }
 render();
 loadMaster(false);   // 開くたびにマスター表を読みにいく（失敗したら前の一覧のまま）
 
 // ===== 自動で最新にする =====
 // ホーム画面に追加したアイコンは、前の版を覚えていて古い画面を出すことがある。
 // 開いたとき・アプリに戻ったときに、公開中の版の番号をこっそり確かめ、ちがえば読みこみ直す（入力中は待つ）
-const APP_VERSION = "2026-12-18-b";
 async function checkUpdate(){
   if (!/\.github\.io$/.test(location.hostname)) return;   // Macの試作では動かさない
   if (screen === "edit" || screen === "confirm" || screen === "leave" || sending || leaveSending) return;   // 書いている途中・送る途中は読みこみ直さない
@@ -1686,6 +1703,14 @@ async function checkUpdate(){
 }
 checkUpdate();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(); });
+window.addEventListener("pageshow", (e) => { if (e.persisted) checkUpdate(); });   // ホームのアイコンが前の画面をそのまま出したときも確かめる
+// 画面のいちばん下に、いまの版を小さく出す（古い画面かどうかを見分ける目印）
+function verLine(){
+  return el("div",{class:"small",style:"text-align:center;margin:14px 0 4px;opacity:.7"}, `版 ${APP_VERSION}　`,
+    el("a",{href:"#",onclick:(e)=>{ e.preventDefault(); try { sessionStorage.removeItem("nippo-test.updtry"); } catch(err){}
+      const q = new URLSearchParams(location.search); q.set("v", Date.now().toString(36));
+      location.replace(location.pathname + "?" + q.toString().replace(/=(?=&|$)/g, "") + location.hash); }}, "最新にする"));
+}
 </script>
 </body>
 </html>
