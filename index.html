@@ -137,12 +137,21 @@ body{background:var(--bg)}
 :root{--bg:#f3f7fa;--card:#fff;--ink:#22323d;--sub:#6b7b87;--line:#cddbe5;--main:#2f6280;--main-ink:#fff;--soft:#e2eff7;
   --note:#eef5fa;--note-line:#d3e3ee;--pale:#e2eff7;--yellow:#2f6280}
 .card{border-radius:16px;box-shadow:0 1px 4px rgba(40,80,110,.06)}
-.btn,.btn:not(.main):not(.danger):not(.addsite):not(.ghost){color:var(--main);border-color:#b9cfdd;background:#fff}
-.btn.main{background:var(--main);border-color:var(--main);color:#fff;box-shadow:0 3px 8px rgba(47,98,128,.25)}
+.btn,.btn:not(.main):not(.danger):not(.addsite):not(.ghost){color:var(--main);border-color:var(--bd,#b9cfdd);background:#fff}
+.btn.main{background:var(--main);border-color:var(--main);color:#fff;box-shadow:0 3px 8px var(--shadow,rgba(47,98,128,.25))}
 .btn.ghost:not(.danger){color:var(--main);background:transparent;border-color:transparent}
 .btn.addsite{border:0;border-radius:14px;background:var(--soft);color:var(--main)}
-.tabs{background:#e2edf4} .tab.on{background:var(--main);color:#fff;box-shadow:none}
-.chip{border-color:#c9d8e2;border-radius:14px}
+.tabs{background:var(--tabbg,#e2edf4)} .tab.on{background:var(--main);color:#fff;box-shadow:none}
+.chip{border-color:var(--chipbd,#c9d8e2);border-radius:14px}
+/* ===== 2026-12-18 色を各自で選べる（そのスマホだけ。管理者画面は別の色のまま） ===== */
+html[data-theme="pink"]{--bg:#fbf5f6;--line:#ecd6db;--main:#b8576b;--soft:#f8e6ea;--note:#fbeff2;--note-line:#eed6dc;--pale:#f8e6ea;--yellow:#b8576b;--ink:#3b2a2e;--sub:#85707a;--bd:#e3c1c9;--tabbg:#f3e3e7;--chipbd:#e8ccd3;--shadow:rgba(184,87,107,.25)}
+html[data-theme="green"]{--bg:#f4f8f5;--line:#cfe0d5;--main:#3f7258;--soft:#e3f0e8;--note:#eef6f1;--note-line:#d3e5d9;--pale:#e3f0e8;--yellow:#3f7258;--ink:#24352b;--sub:#6b7f72;--bd:#b8d2c1;--tabbg:#e1ede5;--chipbd:#c8dccf;--shadow:rgba(63,114,88,.25)}
+html[data-theme="orange"]{--bg:#fbf6f2;--line:#ecdccd;--main:#b5652f;--soft:#f8e9dd;--note:#fbf1e8;--note-line:#efdccb;--pale:#f8e9dd;--yellow:#b5652f;--ink:#3a2c22;--sub:#86766a;--bd:#e5c7ad;--tabbg:#f4e6da;--chipbd:#e8d3c1;--shadow:rgba(181,101,47,.25)}
+html[data-theme="yellow"]{--bg:#fcf9ef;--line:#ece2c4;--main:#8c6a10;--soft:#f8f0d6;--note:#fbf5e1;--note-line:#eee0b5;--pale:#f8f0d6;--yellow:#8c6a10;--ink:#3a3220;--sub:#857a62;--bd:#e3d29e;--tabbg:#f3ebd2;--chipbd:#e6dab4;--shadow:rgba(140,106,16,.25)}
+body.wide{--bd:#e3c9cb;--tabbg:#ebe4df;--chipbd:#e6ddd7;--shadow:rgba(201,100,110,.25)}   /* 管理者画面は選んだ色に関係なくローズのまま */
+.colors{display:flex;justify-content:center;align-items:center;gap:10px;margin:10px 0 2px;font-size:13px;color:var(--sub)}
+.colors button{width:30px;height:30px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
+.colors button.on{box-shadow:0 0 0 2px var(--ink)}
 .chip.on,.card.act .chip.on{background:var(--soft);border-color:var(--main);color:var(--main)}
 .chip.on::before{content:"✓ "}
 .banner{background:var(--note);border-color:var(--note-line)}
@@ -270,7 +279,7 @@ details.hrow summary b{flex:0 0 auto}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-e";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-f";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -689,6 +698,16 @@ async function sendLeave(){
 
 // ---- ホーム：タブ（業務日報／履歴） ----
 let tab = "nippo";
+// ベースの色（そのスマホだけ）。blue＝はじめの色
+const KEY_THEME = "nippo-test.theme.v1";
+const THEMES = [["blue","青","#2f6280"],["pink","ピンク","#b8576b"],["green","緑","#3f7258"],["orange","オレンジ","#b5652f"],["yellow","黄色","#8c6a10"]];
+const getTheme = () => { try { return localStorage.getItem(KEY_THEME) || "blue"; } catch(e){ return "blue"; } };
+function applyTheme(){ const t = getTheme(); if (t === "blue") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t; }
+applyTheme();
+function colorPicker(){
+  return el("div",{class:"colors"}, "色：", THEMES.map(([k,name,c])=>el("button",{type:"button",class:getTheme()===k?"on":"","aria-label":name,title:name,style:`background:${c}`,
+    onclick:()=>{ try { localStorage.setItem(KEY_THEME, k); } catch(e){} applyTheme(); render(); }})));
+}
 const KEY_OWNER = "nippo-test.owner.v1";   // このスマホの持ち主（はじめに1回だけえらぶ。えらび直しは担当者用リンクだけ）
 const getOwner = () => { try { return localStorage.getItem(KEY_OWNER) || ""; } catch(e){ return ""; } };
 const KEY_ENDPOINT = "nippo-test.endpoint.v1";   // 受け口URL（長いリンクで入れたもの）。なければ公開版は DEFAULT_ENDPOINT を使う
@@ -730,7 +749,7 @@ function renderHome(){
   }
   app.append(c);
 
-  app.append(verLine());
+  app.append(colorPicker(), verLine());
   // 担当者用の設定（ふだんは出さない。…/#kanri で開いたときだけ出る）
   if (!isKanri()) return;
   const ep = getEndpoint();
