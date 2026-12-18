@@ -242,8 +242,11 @@ body.wide .mtabs .tab.on{background:#c9646e;color:#fff}
 .setbox .addrow input,.setbox .addrow select{flex:1}
 .setbox .addrow .btn{min-height:40px;padding:4px 12px;flex:0 0 auto}
 .miruhead{display:flex;align-items:center;gap:8px;margin:6px 0 10px}
-.miruhead select{flex:1}
-.miruhead .btn{flex:0 0 auto;min-height:44px;padding:6px 14px}
+.miruhead select{flex:1;min-width:0;font-size:22px;font-weight:700;min-height:58px;text-align:center;text-align-last:center;padding:6px 8px}
+.miruhead .btn{flex:0 0 auto;min-height:58px;padding:4px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.miruhead .btn .ar{font-size:20px}
+.miruhead .btn .lb{font-size:11px;font-weight:400}
+.mdate{display:inline-block;font-size:18px;font-weight:700;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:2px 10px;margin-bottom:6px}
 .mirucard{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:10px 0}
 .mirucard.fixed{opacity:.6}
 .mirucard.fixed .mtop b,.mirucard.fixed table{text-decoration:line-through}
@@ -359,7 +362,7 @@ details.howto li{margin:3px 0}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-z3";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-z4";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -1224,9 +1227,9 @@ function renderDay(){
   const sel = el("select",{onchange:(e)=>loadReports(e.target.value)}, ds.length ? ds.map(d=>el("option",{value:d}, fmtDate(d))) : el("option",{value:""},"まだ日報がありません"));
   sel.value = miru.date;
   app.append(el("div",{class:"miruhead"},
-    el("button",{class:"btn",disabled:k<0||k>=ds.length-1||miru.loading,onclick:()=>loadReports(ds[k+1])},"◀ 前の日"),
+    el("button",{class:"btn","aria-label":"前の日",disabled:k<0||k>=ds.length-1||miru.loading,onclick:()=>loadReports(ds[k+1])}, el("span",{class:"ar"},"◀"), el("span",{class:"lb"},"前の日")),
     sel,
-    el("button",{class:"btn",disabled:k<=0||miru.loading,onclick:()=>loadReports(ds[k-1])},"次の日 ▶")));
+    el("button",{class:"btn","aria-label":"次の日",disabled:k<=0||miru.loading,onclick:()=>loadReports(ds[k-1])}, el("span",{class:"ar"},"▶"), el("span",{class:"lb"},"次の日"))));
   if (miru.loading){ app.append(el("div",{class:"card small"},"読みこんでいます…")); return; }
   if (miru.error){ app.append(el("div",{class:"banner warn"}, miru.error), el("button",{class:"btn wide",onclick:()=>loadReports(miru.date)},"もう一度読みこむ")); return; }
   const reps = miru.reports || [];
@@ -1250,7 +1253,9 @@ function renderDay(){
     const old = isOldFix(r.fix);
     const card = el("div",{class:"mirucard"+(old?" fixed":"")+(r.test?" istest":""),style:"margin:0"},
       r.test ? el("div",{class:"mtest"},"テスト（担当者が試しに送ったもの。数えません）") : null,
-      el("div",{class:"mtop"}, el("b",{}, `入力：${r.rep||"—"}`), el("span",{class:"small"}, `受付 ${r.receipt}　受信 ${String(r.receivedAt||"").slice(5,16)}`)),
+      el("div",{class:"mdate"}, `${fmtDate(r.date||miru.date)}の日報`),
+      el("div",{class:"mtop"}, el("b",{}, `入力：${r.rep||"—"}`)),
+      el("div",{class:"small"}, `送った時刻 ${(()=>{ const m = String(r.receivedAt||"").match(/^\d{4}\/(\d{2})\/(\d{2}) (\d{2}:\d{2})/); return m ? `${Number(m[1])}月${Number(m[2])}日 ${m[3]}` : (r.receivedAt||"—"); })()}　受付 ${r.receipt}`),
       r.fix ? el("span",{class:"mfix "+(old?"old":"new")}, r.fix) : null);
     r.sites.forEach((x,i)=>{
       card.append(el("div",{class:"hsite site-c"+((Number(x.no)||i+1)-1)%4},
