@@ -362,7 +362,7 @@ details.howto li{margin:3px 0}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-z5";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-z6";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -391,9 +391,10 @@ let SPECS = [];
 // 基礎ブロックを選んだら「□」の規格だけ、ほかの材料（フェンスなど）では「□」以外を出す。最後に「その他」は自動で出る
 const CAT_SPECS = {"基礎ブロック": ["□180✖450","□250✖250","□300✖450"]};   // マスターに「□」の規格が1つもないときの予備
 const isSqSpec = (x) => /^[□◻▢]/.test(String(x||"").trim());
+// 分類か材料の名前に「基礎」が入っていたら□の規格（マスターは半角カナ「基礎ﾌﾞﾛｯｸ」でもよい）
+const isKiso = (mt) => /基礎/.test(String(mt.cat||"").normalize("NFKC") + String(mt.name||"").normalize("NFKC"));
 const specsFor = (mt) => {
-  const k = Object.keys(CAT_SPECS).find(c => (mt.cat||"").includes(c) || (mt.name||"").includes(c));
-  if (k){ const sq = SPECS.filter(isSqSpec); return sq.length ? sq : CAT_SPECS[k]; }
+  if (isKiso(mt)){ const sq = SPECS.filter(isSqSpec); return sq.length ? sq : CAT_SPECS["基礎ブロック"]; }
   const rest = SPECS.filter(x => !isSqSpec(x));
   return rest.length ? rest : SPECS;
 };
