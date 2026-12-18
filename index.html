@@ -284,7 +284,7 @@ details.hrow summary b{flex:0 0 auto}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-h";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-i";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -733,7 +733,7 @@ function renderHome(){
   app.append(el("div",{class:"tabs"},
     el("button",{class:"tab"+(tab==="nippo"?" on":""),onclick:()=>{tab="nippo"; render();}},"業務日報"),
     el("button",{class:"tab"+(tab==="rireki"?" on":""),onclick:()=>{tab="rireki"; render();}},"履歴")));
-  if (getOwner()) app.append(el("div",{class:"small",style:"text-align:right;margin:-4px 4px 8px"},"このスマホ：",
+  if (getOwner()) app.append(el("div",{class:"small",style:"text-align:center;margin:-2px 4px 10px"},"このスマホ：",
     el("b",{style:"font-size:1.4em;color:var(--ink)"}, getOwner()), "さん　",   // 自分の名前を大きく（自分が書いているとわかるように）
     el("a",{href:"#",onclick:(e)=>{ e.preventDefault(); changeOwner(); }},"変える")));
   if (tab==="rireki"){ renderHistory(); app.append(verLine()); return; }
