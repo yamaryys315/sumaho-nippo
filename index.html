@@ -291,6 +291,17 @@ details.hrow summary b{flex:0 0 auto}
 .nb.on{color:var(--ink);font-weight:700}
 .nb.on .ni{color:var(--main)}
 .nb .nbadge{position:absolute;top:4px;left:calc(50% + 8px);min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:#d8453b;color:#fff;font-size:12px;font-weight:700;line-height:19px}
+.htop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 2px 10px;min-height:44px}
+.btn.reload{min-height:40px;padding:4px 14px;font-size:15px;flex:0 0 auto}
+.fsel{display:flex;gap:8px}
+.fsel .btn{flex:1;padding:8px 2px;white-space:nowrap;border-radius:12px}
+.fsel .btn.on{background:var(--main) !important;color:#fff !important;border-color:var(--main) !important}
+html[data-theme="yellow"] .fsel .btn.on{color:var(--ink) !important}
+.setcard h2{font-size:17px;margin:0 0 8px}
+details.howto{border-top:1px dashed var(--line);padding:2px 0}
+details.howto summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}
+details.howto ol{margin:0 0 8px;padding-left:22px}
+details.howto li{margin:3px 0}
 /* 買った材料・納品書 */
 .buy{background:#f3f7fb;border:1px solid #d3e2ee;border-radius:10px;padding:10px;margin:8px 0}
 .buy.dn{background:#f6f4fb;border-color:#ddd5ee}
@@ -319,7 +330,7 @@ details.hrow summary b{flex:0 0 auto}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-o";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-p";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -756,6 +767,7 @@ async function sendLeave(){
 const NAV_ICONS = {
   pen:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4"/><path d="M13.5 6.5l4 4"/></svg>',
   file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/><path d="M9 13h6M9 17h6"/></svg>',
+  gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4.3c.4-1.8 3-1.8 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 0 0 1 2.5c1.8.4 1.8 3 0 3.4a1.7 1.7 0 0 0-1 2.6c.9 1.5-.9 3.3-2.4 2.4a1.7 1.7 0 0 0-2.6 1c-.4 1.8-3 1.8-3.4 0a1.7 1.7 0 0 0-2.5-1c-1.6.9-3.3-.9-2.4-2.4a1.7 1.7 0 0 0-1.1-2.6c-1.8-.4-1.8-3 0-3.4a1.7 1.7 0 0 0 1.1-2.5c-.9-1.6.8-3.3 2.4-2.4 1 .6 2.3.1 2.5-1.1z"/><circle cx="12" cy="12" r="3"/></svg>',
   send:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14L21 3"/><path d="M21 3l-6.5 18a.55.55 0 0 1-1 0L10 14l-7-3.5a.55.55 0 0 1 0-1L21 3"/></svg>'};
 let tab = "nippo";
 // ベースの色（そのスマホだけ）。blue＝はじめの色
@@ -764,8 +776,52 @@ const THEMES = [["blue","青","#2f6280"],["pink","ピンク","#b8576b"],["green"
 const getTheme = () => { try { return localStorage.getItem(KEY_THEME) || "blue"; } catch(e){ return "blue"; } };
 function applyTheme(){ const t = getTheme(); if (t === "blue") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t; }
 applyTheme();
-function colorPicker(){
-  return el("div",{class:"colors"}, "色：", THEMES.map(([k,name,c])=>el("button",{type:"button",class:getTheme()===k?"on":"","aria-label":name,title:name,style:`background:${c}`,
+// 文字の大きさ（2026-12-18-p）：ふつう／大きい／もっと大きい。画面ぜんたいを少し拡大する
+const KEY_FONT = "nippo-test.font.v1";
+const FONTS = [["1","ふつう"],["1.12","大きい"],["1.25","もっと大きい"]];
+const getFont = () => { try { return localStorage.getItem(KEY_FONT) || "1"; } catch(e){ return "1"; } };
+function applyFont(){ document.documentElement.style.zoom = getFont()==="1" ? "" : getFont(); }
+applyFont();
+function fontPicker(){
+  return el("div",{class:"fsel"}, FONTS.map(([v,name])=>el("button",{type:"button",class:"btn"+(getFont()===v?" on":""),style:`font-size:${Math.round(14*Number(v))}px`,
+    onclick:()=>{ try { localStorage.setItem(KEY_FONT, v); } catch(e){} applyFont(); render(); }}, name)));
+}
+function reloadLatest(){
+  try { sessionStorage.removeItem("nippo-test.updtry"); } catch(err){}
+  const q = new URLSearchParams(location.search); q.set("v", Date.now().toString(36));
+  location.replace(location.pathname + "?" + q.toString().replace(/=(?=&|$)/g, "") + location.hash);
+}
+// 設定タブ：色・文字の大きさ・スマホの持ち主・使い方・版
+function renderMySettings(){
+  const box = (title, ...kids) => el("div",{class:"card setcard"}, el("h2",{}, title), ...kids);
+  app.append(box("色", colorPicker(true)));
+  app.append(box("文字の大きさ", fontPicker()));
+  if (getOwner()) app.append(box("このスマホの持ち主",
+    el("div",{style:"font-size:18px;margin-bottom:8px"}, el("b",{}, getOwner()), "さん"),
+    el("button",{class:"btn wide",onclick:changeOwner},"持ち主を変える"),
+    el("div",{class:"small",style:"margin-top:6px"},"変えるときは、合言葉を聞かれます。")));
+  app.append(box("使い方",
+    el("details",{class:"howto"}, el("summary",{},"日報を書く"), el("ol",{},
+      el("li",{},"下の「日報を書く」→「＋ 新しい日報を書く」"),
+      el("li",{},"現場ごとに、元請・現場名・いっしょに作業した人・時間・材料を入れる"),
+      el("li",{},"書けたら「✓ この現場はOK」。ほかの現場があれば「＋ 現場を追加」"),
+      el("li",{},"「内容を確認 →」で見直して、送る"))),
+    el("details",{class:"howto"}, el("summary",{},"とちゅうでやめたいとき"), el("ol",{},
+      el("li",{},"自動で下書きに保存されます"),
+      el("li",{},"下の「下書き」→「続きを書く」で、続きから書けます"))),
+    el("details",{class:"howto"}, el("summary",{},"休み・遅刻の連絡"), el("ol",{},
+      el("li",{},"下の「日報を書く」→「休み・遅刻の連絡」"),
+      el("li",{},"日にちと種類をえらんで送る"))),
+    el("details",{class:"howto"}, el("summary",{},"送ったあとにまちがいに気づいたら"), el("ol",{},
+      el("li",{},"下の「送信履歴」→ その日付を押す"),
+      el("li",{},"「✎ 直して出し直す」で直して、もう一度送る"))),
+    el("details",{class:"howto"}, el("summary",{},"画面が古い・おかしいとき"), el("ol",{},
+      el("li",{},"右上の「↻ 最新」を押す"),
+      el("li",{},"それでもだめなら、担当者に連絡")))));
+  app.append(verLine());
+}
+function colorPicker(noLabel){
+  return el("div",{class:"colors"}, noLabel ? null : "色：", THEMES.map(([k,name,c])=>el("button",{type:"button",class:getTheme()===k?"on":"","aria-label":name,title:name,style:`background:${c}`,
     onclick:()=>{ try { localStorage.setItem(KEY_THEME, k); } catch(e){} applyTheme(); render(); }})));
 }
 const KEY_OWNER = "nippo-test.owner.v1";   // このスマホの持ち主（はじめに1回だけえらぶ。えらび直しは担当者用リンクだけ）
@@ -787,19 +843,21 @@ function renderHome(){
   app.append(el("nav",{class:"bnav"}, el("div",{class:"in"},
     navBtn("nippo", NAV_ICONS.pen, "日報を書く"),
     navBtn("draft", NAV_ICONS.file, "下書き", nDraft),
-    navBtn("rireki", NAV_ICONS.send, "送信履歴"))));
-  if (getOwner()) app.append(el("div",{class:"small",style:"text-align:center;margin:-2px 4px 10px"},"このスマホ：",
-    el("b",{style:"font-size:1.4em;color:var(--ink)"}, getOwner()), "さん　",   // 自分の名前を大きく（自分が書いているとわかるように）
-    el("a",{href:"#",onclick:(e)=>{ e.preventDefault(); changeOwner(); }},"変える")));
+    navBtn("rireki", NAV_ICONS.send, "送信履歴"),
+    navBtn("settei", NAV_ICONS.gear, "設定"))));
+  // いちばん上：このスマホの持ち主（大きく）と、右上に「最新」ボタン
+  app.append(el("div",{class:"htop"},
+    el("div",{class:"small"}, getOwner() ? ["このスマホ：", el("b",{style:"font-size:1.4em;color:var(--ink)"}, getOwner()), "さん"] : ""),
+    el("button",{type:"button",class:"btn reload",onclick:reloadLatest,"aria-label":"最新にする"},"↻ 最新")));
   if (tab==="rireki"){ renderHistory(); app.append(verLine()); return; }
 
-  if (tab!=="draft"){
+  if (tab==="nippo"){
   // 日報を書く：新しい日報・休みの連絡
   if (upCount()) app.append(upBox());
   app.append(el("button",{class:"btn main wide big",onclick:()=>{cur=newDraft(); persist(); go("edit");}},"＋ 新しい日報を書く"));
   app.append(el("button",{class:"btn wide",style:"margin-top:8px",onclick:()=>{ lv = null; go("leave"); }},"休み・遅刻の連絡"));
   if (nDraft) app.append(el("button",{type:"button",class:"small",style:"display:block;margin:12px auto 0;background:none;border:0;color:var(--sub);text-decoration:underline;font-family:inherit;cursor:pointer",onclick:()=>{tab="draft"; render();}}, `まだ送っていない下書きが ${nDraft}件 あります`));
-  } else {
+  } else if (tab==="draft") {
   // 下書き
   const list = Object.values(drafts).sort((a,b)=> (b.updatedAt||b.createdAt)-(a.updatedAt||a.createdAt));
   const c = el("div",{class:"card"}, el("h2",{},`下書き（${list.length}件）`),
@@ -819,8 +877,9 @@ function renderHome(){
   app.append(c);
   }
 
-  app.append(colorPicker(), verLine());
-  // 担当者用の設定（ふだんは出さない。…/#kanri で開いたときだけ出る）
+  if (tab!=="settei") return;
+  renderMySettings();
+  // 担当者用の設定（ふだんは出さない。…/#kanri で開いたときだけ、設定タブのいちばん下に出る）
   if (!isKanri()) return;
   const ep = getEndpoint();
   const epInput = el("input",{type:"url",placeholder:"https://script.google.com/macros/s/…/exec",value:ep});
@@ -2052,9 +2111,7 @@ window.addEventListener("pageshow", (e) => { if (e.persisted) checkUpdate(); });
 // 画面のいちばん下に、いまの版を小さく出す（古い画面かどうかを見分ける目印）
 function verLine(){
   return el("div",{class:"small",style:"text-align:center;margin:14px 0 4px;opacity:.7"}, `版 ${APP_VERSION}　`,
-    el("a",{href:"#",onclick:(e)=>{ e.preventDefault(); try { sessionStorage.removeItem("nippo-test.updtry"); } catch(err){}
-      const q = new URLSearchParams(location.search); q.set("v", Date.now().toString(36));
-      location.replace(location.pathname + "?" + q.toString().replace(/=(?=&|$)/g, "") + location.hash); }}, "最新にする"));
+    el("a",{href:"#",onclick:(e)=>{ e.preventDefault(); reloadLatest(); }}, "最新にする"));
 }
 </script>
 </body>
