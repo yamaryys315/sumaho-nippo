@@ -350,7 +350,7 @@ details.howto li{margin:3px 0}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-x";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-y";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -1560,8 +1560,11 @@ function activityCard(a, i){
   c.append(el("div",{class:"lab sec"}, d.proxy ? "作業した人" : "いっしょに作業した人",
     el("small",{}, d.proxy ? "全員えらぶ" : "押すと選ぶ／もう一度押すと外す")));
   {
-    const regs = regularIds().filter(id=>id!==d.rep);
-    const others = WORKERS.map(w=>w.id).filter(id=>id!==d.rep && !regs.includes(id));
+    // 「テスト」の人（2026-12-18-y）：入力する人がテストの人のときだけ出す。本番の人が書くときは出さない（選んであれば外せるよう出す）
+    const isTestW = (id) => /テスト/.test(String(workerName(id)).normalize("NFKC"));
+    const showW = (id) => !isTestW(id) || (d.rep && isTestW(d.rep)) || a.workers.includes(id);
+    const regs = regularIds().filter(id=>id!==d.rep && showW(id));
+    const others = WORKERS.map(w=>w.id).filter(id=>id!==d.rep && !regs.includes(id) && showW(id));
     const toggleW = (id) => {
       if (a.workers.includes(id)){ a.workers = a.workers.filter(x=>x!==id); delete a.overrides[id]; }
       else a.workers.push(id);
