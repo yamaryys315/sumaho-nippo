@@ -359,7 +359,7 @@ details.howto li{margin:3px 0}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-z2";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-z3";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -669,9 +669,13 @@ function renderLock(){
     else alert(saved ? "合言葉がちがいます（電波がないので、新しい合言葉かどうかも確かめられません）。" : "つながりませんでした。電波のよい所でもう一度入れてください。");
     btn.disabled = false; btn.textContent = "入る";
   }},"入る");
+  // 管理のリンク（?miru）や担当者のスマホで開いたときは、どちらの合言葉かを書きそえる（2026-12-18-z3）
+  const forKanri = isMiru() || isAdmin() || mode === "kanri";
   app.append(el("div",{class:"card"},
-    el("h2",{},"合言葉を入れてください"),
-    el("div",{class:"small",style:"margin-bottom:8px"},"担当者から聞いた合言葉です。1日1回、その日はじめて開いたときに聞きます。"),
+    el("h2",{}, forKanri ? "まず、みんなの合言葉を入れてください" : "合言葉を入れてください"),
+    forKanri
+      ? el("div",{class:"banner",style:"margin:0 0 8px"},"ここは職人さんと同じ「みんなの合言葉」（スプシの「マスター」J2）です。担当者の合言葉（J6）は、このあとの画面で聞きます。")
+      : el("div",{class:"small",style:"margin-bottom:8px"},"担当者から聞いた合言葉です。1日1回、その日はじめて開いたときに聞きます。"),
     inp, el("div",{style:"margin-top:10px"}, btn)));
 }
 
