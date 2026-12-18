@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<title>業務日報 試作</title>
+<title>業務日報</title>
 <style>
 :root{
   --bg:#fffaf0; --card:#ffffff; --ink:#3d3a36; --sub:#8a8178; --line:#f0e4d2;
@@ -335,7 +335,7 @@ details.howto li{margin:3px 0}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-q";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-r";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -607,7 +607,8 @@ function go(s){ screen = s; render(); window.scrollTo(0,0); }
 function render(){
   app.replaceChildren();
   document.body.classList.toggle("wide", screen==="miru");
-  if (screen!=="edit" && screen!=="miru") app.append(el("div",{class:"banner"}, getEndpoint() ? "試作版です。送った日報は、スプレッドシートに届きます。" : "これは試作品です。名前・会社名はすべて架空です。送信しても会社には届きません。"));
+  // 「試作版です」の表示はやめた（2026-12-18-r）。送り先がないMacの試しのときだけ、届かないことを知らせる
+  if (screen!=="edit" && screen!=="miru" && !getEndpoint()) app.append(el("div",{class:"banner"}, "これは試作品です。名前・会社名はすべて架空です。送信しても会社には届きません。"));
   if (!storageOK) app.append(el("div",{class:"banner warn"},"このブラウザでは下書きを保存できません。プライベートモードやLINEの中のブラウザでは保存できないことがあります。SafariかChromeで開き直してください。"));
   if ((screen==="home" || screen==="miru" || screen==="owner" || screen==="leave") && (needPass || dailyLocked())) screen = "lock";
   // 会社につながっているのに、まだ会社の一覧を読めていないときは、見本（架空）の名前を出さずに「読みこみ中」を出す
@@ -1395,7 +1396,7 @@ function renderEdit(){
     el("button",{class:"btn ghost",onclick:()=>{persist(); openAct = null; notesOpen = false; go("home");}},"← 一覧へ"),
     el("span",{class:"dt"}, fmtDate(`${now.getFullYear()}-${pad2(now.getMonth()+1)}-${pad2(now.getDate())}`))));
   app.append(el("div",{class:"etitle"}, el("b",{},"業務日報"), el("span",{},"お疲れ様です")));
-  app.append(el("div",{class:"enote"}, getEndpoint() ? "試作版・送信した日報はスプレッドシートに届きます。" : "試作品です。名前・会社名は架空で、送信しても会社には届きません。"));
+  if (!getEndpoint()) app.append(el("div",{class:"enote"}, "試作品です。名前・会社名は架空で、送信しても会社には届きません。"));
   if (d.corrects) app.append(el("div",{class:"banner",style:"border-color:#7fb3e0;background:#eaf3fb"},
     `受付番号 ${d.correctsReceipt||"—"} の訂正です。送ると、スプシの前の行に取り消し線が引かれ、この内容が新しく入ります。写真は入れ直してください。`));
 
