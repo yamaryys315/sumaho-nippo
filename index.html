@@ -367,8 +367,8 @@ details.howto li{margin:3px 0}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-z8";   // 公開するたびに上げる（自動で最新にする目印）
-const APP_UPDATED = "2026-12-18 16:06";   // この版を公開した日時（印に出す）
+const APP_VERSION = "2026-12-18-z9";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_UPDATED = "2026-12-18 16:09";   // この版を公開した日時（印に出す）
 let verState = "";
 let verCheckedAt = null;   // 最新かどうかを最後に確かめた時刻   // 画面の上の印（最新です／新しい版があります）。最初の表示より前に用意しておく
 let WORKERS = [
@@ -1530,7 +1530,7 @@ const catList = () => { const cats=[]; MAT_CATS.forEach(([c])=>{ const k=c||"そ
 const matsOfCat = (cat) => MAT_CATS.filter(([c])=>(c||"その他")===cat).map(([,n])=>n);
 const isFenceCat = (cat) => /フェンス/.test(String(cat||"").normalize("NFKC"));   // 半角の「ﾌｪﾝｽ」でもOK
 // 基礎ブロックの作業（2026-12-18-w）：「基礎入れ」と「その他」のボタン。その他を押すと自由に書く欄が出る
-const isBlockCat = (m) => /基礎ブロック/.test(String((m.cat||"")+(m.name||"")).normalize("NFKC"));
+const isBlockCat = (m) => /基礎/.test(String((m.cat||"")+(m.name||"")).normalize("NFKC"));   // 「基礎」が入っていればOK（規格の見分けと同じ。2026-12-18-z9）
 const BLOCK_WORKS = ["基礎入れ","その他"];
 const worksFor = (m) => isFenceCat(m.cat) ? FENCE_WORKS : isBlockCat(m) ? BLOCK_WORKS : [];
 const worksText = (m) => { const ws = worksFor(m).length ? (m.works||[]) : [];
