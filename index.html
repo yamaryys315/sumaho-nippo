@@ -146,8 +146,13 @@ body{background:var(--bg)}
 /* ===== 2026-12-18 色を各自で選べる（そのスマホだけ。管理者画面は別の色のまま） ===== */
 html[data-theme="pink"]{--bg:#fbf5f6;--line:#ecd6db;--main:#b8576b;--soft:#f8e6ea;--note:#fbeff2;--note-line:#eed6dc;--pale:#f8e6ea;--yellow:#b8576b;--ink:#3b2a2e;--sub:#85707a;--bd:#e3c1c9;--tabbg:#f3e3e7;--chipbd:#e8ccd3;--shadow:rgba(184,87,107,.25)}
 html[data-theme="green"]{--bg:#f4f8f5;--line:#cfe0d5;--main:#3f7258;--soft:#e3f0e8;--note:#eef6f1;--note-line:#d3e5d9;--pale:#e3f0e8;--yellow:#3f7258;--ink:#24352b;--sub:#6b7f72;--bd:#b8d2c1;--tabbg:#e1ede5;--chipbd:#c8dccf;--shadow:rgba(63,114,88,.25)}
-html[data-theme="orange"]{--bg:#fbf6f2;--line:#ecdccd;--main:#b5652f;--soft:#f8e9dd;--note:#fbf1e8;--note-line:#efdccb;--pale:#f8e9dd;--yellow:#b5652f;--ink:#3a2c22;--sub:#86766a;--bd:#e5c7ad;--tabbg:#f4e6da;--chipbd:#e8d3c1;--shadow:rgba(181,101,47,.25)}
-html[data-theme="yellow"]{--bg:#fcf9ef;--line:#ece2c4;--main:#8c6a10;--soft:#f8f0d6;--note:#fbf5e1;--note-line:#eee0b5;--pale:#f8f0d6;--yellow:#8c6a10;--ink:#3a3220;--sub:#857a62;--bd:#e3d29e;--tabbg:#f3ebd2;--chipbd:#e6dab4;--shadow:rgba(140,106,16,.25)}
+html[data-theme="orange"]{--bg:#fffaf4;--line:#f3dfc9;--main:#e8893a;--dark:#b25e1c;--soft:#fdeedd;--note:#fff4e8;--note-line:#f5dcc2;--pale:#fdeedd;--yellow:#e8893a;--ink:#3a2c22;--sub:#86766a;--bd:#f0c9a3;--tabbg:#fbe9d6;--chipbd:#f1d6ba;--shadow:rgba(232,137,58,.3)}
+html[data-theme="yellow"]{--bg:#fffcf0;--line:#f1e5bd;--main:#f2c230;--dark:#8f6c00;--soft:#fdf4d3;--note:#fff8df;--note-line:#f4e3a6;--pale:#fdf4d3;--yellow:#f2c230;--ink:#3a3220;--sub:#857a62;--bd:#ecd88d;--tabbg:#faf0cc;--chipbd:#eedf9f;--shadow:rgba(242,194,48,.35)}
+/* 明るい色（オレンジ・黄色）は、白い地の上の文字を濃い色にして読みやすく */
+html[data-theme="orange"] body:not(.wide) .btn:not(.main):not(.danger),html[data-theme="yellow"] body:not(.wide) .btn:not(.main):not(.danger),
+html[data-theme="orange"] body:not(.wide) .chip.on,html[data-theme="yellow"] body:not(.wide) .chip.on{color:var(--dark)}
+/* 黄色は、ボタンやタブの上の文字も濃い色に */
+html[data-theme="yellow"] body:not(.wide) .btn.main,html[data-theme="yellow"] body:not(.wide) .tabs:not(.mtabs) .tab.on,html[data-theme="yellow"] .jump .tab.on.plain{color:#4a3a00}
 body.wide{--bd:#e3c9cb;--tabbg:#ebe4df;--chipbd:#e6ddd7;--shadow:rgba(201,100,110,.25)}   /* 管理者画面は選んだ色に関係なくローズのまま */
 .colors{display:flex;justify-content:center;align-items:center;gap:10px;margin:10px 0 2px;font-size:13px;color:var(--sub)}
 .colors button{width:30px;height:30px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
@@ -279,7 +284,7 @@ details.hrow summary b{flex:0 0 auto}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-f";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-g";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -700,7 +705,7 @@ async function sendLeave(){
 let tab = "nippo";
 // ベースの色（そのスマホだけ）。blue＝はじめの色
 const KEY_THEME = "nippo-test.theme.v1";
-const THEMES = [["blue","青","#2f6280"],["pink","ピンク","#b8576b"],["green","緑","#3f7258"],["orange","オレンジ","#b5652f"],["yellow","黄色","#8c6a10"]];
+const THEMES = [["blue","青","#2f6280"],["pink","ピンク","#b8576b"],["green","緑","#3f7258"],["orange","オレンジ","#e8893a"],["yellow","黄色","#f2c230"]];
 const getTheme = () => { try { return localStorage.getItem(KEY_THEME) || "blue"; } catch(e){ return "blue"; } };
 function applyTheme(){ const t = getTheme(); if (t === "blue") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t; }
 applyTheme();
