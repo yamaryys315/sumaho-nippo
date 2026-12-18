@@ -311,7 +311,7 @@ details.hrow summary b{flex:0 0 auto}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-m";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-n";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -770,7 +770,7 @@ function renderHome(){
   drafts = freshDrafts();   // いつも保存されている最新の中身で一覧を出す
   app.append(el("div",{class:"tabs"},
     el("button",{class:"tab"+(tab==="nippo"?" on":""),onclick:()=>{tab="nippo"; render();}},"業務日報"),
-    el("button",{class:"tab"+(tab==="rireki"?" on":""),onclick:()=>{tab="rireki"; render();}},"履歴")));
+    el("button",{class:"tab"+(tab==="rireki"?" on":""),onclick:()=>{tab="rireki"; render();}},"送信履歴")));
   if (getOwner()) app.append(el("div",{class:"small",style:"text-align:center;margin:-2px 4px 10px"},"このスマホ：",
     el("b",{style:"font-size:1.4em;color:var(--ink)"}, getOwner()), "さん　",   // 自分の名前を大きく（自分が書いているとわかるように）
     el("a",{href:"#",onclick:(e)=>{ e.preventDefault(); changeOwner(); }},"変える")));
@@ -1175,23 +1175,34 @@ function renderSettings(){
   app.append(el("div",{class:"kgrid"}, passBox, brBox));
 }
 
+let histTab = "nippo";   // 送信履歴の中の切り替え：日報／休みの連絡（2026-12-18-n）
 function renderHistory(){
   const leaves = Object.values(loadAll(KEY_LEAVES)).sort((a,b)=>b.at-a.at);
-  if (leaves.length){
-    app.append(el("div",{class:"card"}, el("h2",{},`休み・遅刻の連絡（${leaves.length}件）`),
-      leaves.slice(0,30).map(l=>el("div",{class:"sub"}, el("b",{}, `${fmtDate(l.date)}　${l.type}`),
-        el("div",{class:"small"}, `${l.name}さん${l.note ? "　"+l.note : ""}`),
-        el("div",{class:"small"}, `受付番号 ${l.receipt}　${!l.toSheet ? "模擬送信" : l.mail==="sent" ? "会社に届いた・メール送った" : "会社に届いた（メールは送れていない）"}`)))));
+  const nSent = Object.keys(loadAll(KEY_SENT)).length;
+  app.append(el("div",{class:"tabs",style:"margin-bottom:10px"},
+    el("button",{class:"tab"+(histTab==="nippo"?" on":""),onclick:()=>{histTab="nippo"; render();}},`日報（${nSent}）`),
+    el("button",{class:"tab"+(histTab==="leave"?" on":""),onclick:()=>{histTab="leave"; render();}},`休みの連絡（${leaves.length}）`)));
+  if (histTab==="leave"){
+    const lc = el("div",{class:"card"},
+      el("div",{class:"small"}, leaves.length ? "押すと、くわしい内容が見られます。" : "まだ送った休みの連絡はありません。"));
+    leaves.slice(0,60).forEach(l=>lc.append(el("details",{class:"hrow"},
+      el("summary",{}, el("b",{}, fmtDate(l.date)), el("span",{class:"hsites"}, l.type)),
+      el("div",{class:"hbody"},
+        el("div",{}, `${l.name}さん　${l.type}`),
+        l.note ? el("div",{class:"small",style:"white-space:pre-wrap"}, l.note) : null,
+        el("div",{class:"small",style:"margin-top:4px"}, `受付番号 ${l.receipt}　${!l.toSheet ? "模擬送信" : l.mail==="sent" ? "会社に届いた・メール送った" : "会社に届いた（メールは送れていない）"}`)))));
+    app.append(lc);
+    return;
   }
   const sent = loadAll(KEY_SENT);
   const sl = Object.values(sent).sort((a,b)=>b.at-a.at);
-  const c = el("div",{class:"card"}, el("h2",{},`送った日報（${sl.length}件）`),
-    el("div",{class:"small"}, sl.length ? "押すと、送った内容が見られます。" : "まだ送った日報はありません。"));
+  const c = el("div",{class:"card"},
+    el("div",{class:"small"}, sl.length ? "日付を押すと、送った内容が見られます。" : "まだ送った日報はありません。"));
   for (const [reqId, s] of Object.entries(sent).sort((a,b)=>b[1].at-a[1].at)){
     const sites = (s.sites && s.sites.length) ? s.sites.join("・") : "現場名なし";
     const body = el("div",{class:"hbody"});
     if (s.detail){
-      body.append(el("div",{class:"small"}, `入力した人：${s.detail.rep||"—"}`));
+      body.append(el("div",{class:"small"}, `入力した人：${s.detail.rep||"—"}　現場：${sites}`));
       s.detail.sites.forEach((x,i)=>{
         body.append(el("div",{class:"hsite site-c"+(i%4)},
           el("span",{class:"sitebadge small"},`現場 ${i+1}`),
@@ -1215,7 +1226,7 @@ function renderHistory(){
     if (s.fixedBy) body.append(el("div",{class:"small",style:"color:#c0392b"}, `訂正ずみ → 受付番号 ${s.fixedBy}（スプシでは取り消し線が引かれています）`));
     else if (s.draft && s.toSheet) body.append(el("button",{class:"btn wide",style:"margin-top:8px",onclick:()=>startCorrection(reqId)},"✎ 直して出し直す"));
     c.append(el("details",{class:"hrow"+(s.fixedBy?" fixed":"")},
-      el("summary",{}, el("b",{}, fmtDate(s.date)), el("span",{class:"hsites"}, (s.fixedBy?"［訂正ずみ］":"")+(s.corrects?"［訂正］":"")+sites)),
+      el("summary",{}, el("b",{}, fmtDate(s.date)), (s.fixedBy||s.corrects) ? el("span",{class:"hsites"}, s.fixedBy?"訂正ずみ":"訂正") : null),
       body));
   }
   c.append(el("div",{class:"small",style:"margin-top:8px"},"まちがいに気づいたら、日報を開いて「直して出し直す」を押してください。送ると、スプシの前の行に取り消し線が引かれます。"));
