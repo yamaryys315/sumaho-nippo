@@ -349,7 +349,7 @@ async function loadMaster(manual){
     s.counts = [cnt(m.workers), cnt(m.contractors), cnt(m.materials), cnt(m.units), cnt(m.specs)];
     try { localStorage.setItem(KEY_MASTER, JSON.stringify(s)); } catch(e){}
     masterInfo = s;
-    if (screen==="home") render();
+    if (screen==="home" || screen==="owner") render();
     if (manual) alert(`マスター表を読みこみました。\n作業者 ${s.counts[0]}人・元請 ${s.counts[1]}社・材料 ${s.counts[2]}個・規格 ${s.counts[4]||0}個・単位 ${s.counts[3]||0}個`);
     return true;
   } catch(e){
@@ -523,7 +523,9 @@ function render(){
   document.body.classList.toggle("wide", screen==="miru");
   if (screen!=="edit" && screen!=="miru") app.append(el("div",{class:"banner"}, getEndpoint() ? "試作版です。送った日報は、スプレッドシートに届きます。" : "これは試作品です。名前・会社名はすべて架空です。送信しても会社には届きません。"));
   if (!storageOK) app.append(el("div",{class:"banner warn"},"このブラウザでは下書きを保存できません。プライベートモードやLINEの中のブラウザでは保存できないことがあります。SafariかChromeで開き直してください。"));
-  if ((screen==="home" || screen==="miru") && (needPass || dailyLocked())) screen = "lock";   // 合言葉がちがうと言われたら、はじめの画面のかわりに合言葉の画面
+  if ((screen==="home" || screen==="miru" || screen==="owner") && (needPass || dailyLocked())) screen = "lock";
+  if (screen==="home" && storageOK && !getOwner()) screen = "owner";   // はじめての人には「このスマホはだれの？」を先に聞く
+  if (screen==="owner") renderOwner();   // 合言葉がちがうと言われたら、はじめの画面のかわりに合言葉の画面
   if (screen==="lock") renderLock();
   if (screen==="home") renderHome();
   if (screen==="edit") renderEdit();
@@ -555,8 +557,26 @@ function renderLock(){
     inp, el("div",{style:"margin-top:10px"}, btn)));
 }
 
+// ---- このスマホの持ち主をえらぶ（はじめに1回だけ） ----
+function renderOwner(){
+  const sel = el("select",{}, el("option",{value:""},"えらぶ"), WORKERS.map(w=>el("option",{value:w.name},w.name)));
+  app.append(el("div",{class:"card"},
+    el("h2",{},"このスマホはだれのですか？"),
+    el("div",{class:"small",style:"margin-bottom:8px"},"はじめの1回だけ聞きます。送った日報に「〇〇さんのスマホ」と入ります。"),
+    sel,
+    el("div",{style:"margin-top:10px"}, el("button",{class:"btn main wide big",onclick:()=>{
+      const v = sel.value; if (!v){ alert("名前をえらんでください"); return; }
+      if (!confirm(`「${v}さんのスマホ」にします。いいですか？\n\nあとから変えるときは、担当者に言ってください。`)) return;
+      try { localStorage.setItem(KEY_OWNER, v); } catch(e){ alert("このブラウザでは覚えておけません。SafariかChromeで開いてください。"); return; }
+      go("home");
+    }},"これで決める")),
+    el("div",{class:"small",style:"margin-top:8px"},"日報を書く人は、今までどおり毎回えらべます（代表の人がまとめて書く日もOK）。")));
+}
+
 // ---- ホーム：タブ（業務日報／履歴） ----
 let tab = "nippo";
+const KEY_OWNER = "nippo-test.owner.v1";   // このスマホの持ち主（はじめに1回だけえらぶ。えらび直しは担当者用リンクだけ）
+const getOwner = () => { try { return localStorage.getItem(KEY_OWNER) || ""; } catch(e){ return ""; } };
 const KEY_ENDPOINT = "nippo-test.endpoint.v1";   // 受け口URL（長いリンクで入れたもの）。なければ公開版は DEFAULT_ENDPOINT を使う
 const isKanri = () => { try { return sessionStorage.getItem("nippo-test.kanri") === "1"; } catch(e){ return false; } };
 // 会社の受け口（スプシ）。ホーム画面に追加したアイコンはSafariと別の保存場所になり、送り先を忘れてデモ画面になるため、公開版には最初から入れておく。
@@ -570,6 +590,7 @@ function renderHome(){
   app.append(el("div",{class:"tabs"},
     el("button",{class:"tab"+(tab==="nippo"?" on":""),onclick:()=>{tab="nippo"; render();}},"業務日報"),
     el("button",{class:"tab"+(tab==="rireki"?" on":""),onclick:()=>{tab="rireki"; render();}},"履歴")));
+  if (getOwner()) app.append(el("div",{class:"small",style:"text-align:right;margin:-4px 4px 8px"},`このスマホ：${getOwner()}さん`));
   if (tab==="rireki") return renderHistory();
 
   // いちばん上：新しい日報
@@ -620,6 +641,12 @@ function renderHome(){
     el("div",{class:"small"}, getPass() ? "このスマホには合言葉が入っています。" : "このスマホには合言葉が入っていません（スプシ側でカギなしなら、そのまま使えます）。"),
     el("div",{class:"small"},"合言葉は、スプシの「マスター」表のJ2に書きます。変えると、全員もう一度入れることになります。"),
     el("button",{class:"btn",style:"margin-top:6px",disabled:!ep,onclick:()=>{ try{ localStorage.removeItem(KEY_PASS); }catch(e){} go("lock"); }},"合言葉を入れ直す"),
+    el("div",{class:"lab sec"},"このスマホの持ち主"),
+    el("div",{class:"small"}, getOwner() ? `いま：${getOwner()}さんのスマホ` : "まだえらんでいません"),
+    el("button",{class:"btn",style:"margin-top:6px",onclick:()=>{
+      if (!confirm("このスマホの持ち主を、えらび直しますか？")) return;
+      try { localStorage.removeItem(KEY_OWNER); } catch(e){} go("owner");
+    }},"持ち主をえらび直す"),
     el("label",{class:"check",style:"margin-top:6px"}, el("input",{type:"checkbox",checked:simulateFail,onchange:(e)=>{simulateFail=e.target.checked;}}),"送信を「失敗」にしてためす"),
     el("div",{class:"small"},"失敗したときに下書きが消えないかを確かめるためのスイッチです。"));
   app.append(t);
@@ -1423,7 +1450,7 @@ function buildPayload(d){
     a.materials.filter(hasMat).forEach(m=>mats.push({siteNo:i+1, contractor:ctr, site:a.site, cat:m.cat||"",
       name:(m.name||"").trim() ? matName(m) : "", spec:specText(m), qty:(m.qty!=="" && m.qty!=null) ? String(m.qty) : "", unit:unitText(m), works:worksText(m)}));
   });
-  return {requestId:d.requestId, date:d.date, rep:workerName(d.rep)+(d.proxy?"（代理）":""), notes:d.notes, rows, mats, pass:getPass(),
+  return {requestId:d.requestId, date:d.date, rep:workerName(d.rep)+(d.proxy?"（代理）":""), device:getOwner() ? getOwner()+"さんのスマホ" : "", notes:d.notes, rows, mats, pass:getPass(),
           corrects:d.corrects||"", correctsReceipt:d.correctsReceipt||""};
 }
 
@@ -1535,7 +1562,7 @@ loadMaster(false);   // 開くたびにマスター表を読みにいく（失�
 // ===== 自動で最新にする =====
 // ホーム画面に追加したアイコンは、前の版を覚えていて古い画面を出すことがある。
 // 開いたとき・アプリに戻ったときに、公開中の版の番号をこっそり確かめ、ちがえば読みこみ直す（入力中は待つ）
-const APP_VERSION = "2026-12-10-b";
+const APP_VERSION = "2026-12-18-a";
 async function checkUpdate(){
   if (!/\.github\.io$/.test(location.hostname)) return;   // Macの試作では動かさない
   if (screen === "edit" || screen === "confirm" || sending) return;   // 書いている途中・送る途中は読みこみ直さない
