@@ -269,6 +269,26 @@ details.hrow summary b{flex:0 0 auto}
 .hbody{padding:4px 0 10px}
 .hsite{border-left:5px solid var(--sc);background:var(--sb);border-radius:10px;padding:8px 10px;margin:8px 0}
 .sitebadge.small{font-size:14px;padding:1px 10px}
+/* いっしょに作業した人：縦に1人1行 */
+.wlist{display:flex;flex-direction:column;gap:6px}
+.wrow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:6px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;font-size:17px;font-family:inherit;color:var(--ink);cursor:pointer;text-align:left;width:100%}
+.wrow .wck{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:16px;color:#fff;flex:0 0 auto}
+.wrow.on{border-color:var(--main);background:var(--soft);font-weight:600}
+.wrow.on .wck{background:var(--main);border-color:var(--main)}
+.wmore{background:none;border:none;color:var(--sub);font-size:15px;padding:10px 4px 2px;text-decoration:underline;cursor:pointer;font-family:inherit;text-align:left}
+/* 買った材料・納品書 */
+.buy{background:#f3f7fb;border:1px solid #d3e2ee;border-radius:10px;padding:10px;margin:8px 0}
+.buy.dn{background:#f6f4fb;border-color:#ddd5ee}
+.buy .bt{display:flex;justify-content:space-between;align-items:center;font-weight:700;margin-bottom:2px}
+.buy > input,.buy > select,.buy > textarea,.buy > .grid3{margin-top:6px}
+/* 写真を大きく見る（×で閉じる） */
+.lightbox{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:1000;display:flex;align-items:center;justify-content:center}
+.lightbox img{max-width:96vw;max-height:86vh;object-fit:contain;background:#fff}
+.lightbox .lbx{position:absolute;top:14px;right:14px;width:54px;height:54px;border-radius:50%;border:none;background:#fff;font-size:30px;line-height:1;cursor:pointer;color:#333}
+.lightbox .lbmsg{color:#fff;font-size:17px;padding:20px;text-align:center}
+.ph img{cursor:zoom-in}
+.docbtn{display:inline-flex;align-items:center;margin:3px 6px 3px 0;padding:6px 12px;border-radius:16px;border:1px solid var(--line);background:#fff;font-size:15px;cursor:pointer;font-family:inherit;color:var(--ink)}
+.upbox{background:#eef6ff;border:1px solid #bcd6f0;border-radius:10px;padding:10px;margin:8px 0;font-size:15px}
 </style>
 </head>
 <body>
@@ -284,7 +304,7 @@ details.hrow summary b{flex:0 0 auto}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-i";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-j";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -310,7 +330,9 @@ let FENCE_WORKS = ["取り付け","加工","柱たて"];
 let SPECS = [];
 let UNITS = ["","本","枚","個","m","㎡","袋","式"];
 // 休み・遅刻などの種類（スプシ「マスター」のH列で置きかわる。最後に必ず「その他」）
-let LEAVE_TYPES = ["1日休み","午前休み","午後休み","遅刻","早退"];   // 先頭の "" は「単位」（未選択）。スプシ「マスター」のE列で置きかわる
+let LEAVE_TYPES = ["1日休み","午前休み","午後休み","遅刻","早退"];
+// 材料を買ったときの支払い方法（スプシ「マスター」のI列で置きかわる。最後に必ず「その他」）
+let PAYS = ["立て替え（現金・自分）","会社の現金"];   // 先頭の "" は「単位」（未選択）。スプシ「マスター」のE列で置きかわる
 
 const KEY_DRAFTS = "nippo-test.drafts.v1";
 const KEY_SENT = "nippo-test.sent.v1";
@@ -319,7 +341,7 @@ const KEY_MASTER = "nippo-test.master.v1";   // スプシ「マスター」表�
 // ---- スプシの「マスター」表で、選択肢を置きかえる ----
 // 名前で選ぶので、id は "n:名前"。表から消えた名前でも、下書きの中では名前のまま残る
 let masterInfo = null;   // {at, counts} 最後に読みこんだ時刻
-const DEFAULT_LISTS = {w: WORKERS, c: CONTRACTORS, m: MATERIALS, mc: MAT_CATS, fw: FENCE_WORKS, s: SPECS, u: UNITS, lt: LEAVE_TYPES};   // 架空の一覧（もとに戻す用）
+const DEFAULT_LISTS = {w: WORKERS, c: CONTRACTORS, m: MATERIALS, mc: MAT_CATS, fw: FENCE_WORKS, s: SPECS, u: UNITS, lt: LEAVE_TYPES, p: PAYS};   // 架空の一覧（もとに戻す用）
 const KEY_PASS = "nippo-test.pass.v1";   // 合言葉（このスマホの中にだけ覚える。プログラムには書かない）
 const getPass = () => { try { return localStorage.getItem(KEY_PASS) || ""; } catch(e){ return ""; } };
 let needPass = false;    // スプシから「合言葉がちがう」と言われたら true → 合言葉の画面を出す
@@ -332,7 +354,7 @@ const dailyLocked = () => { try { return !!getPass() && localStorage.getItem(KEY
 function lockOut(){
   needPass = true;
   try { localStorage.removeItem(KEY_PASS); localStorage.removeItem(KEY_MASTER); } catch(e){}
-  WORKERS = DEFAULT_LISTS.w; CONTRACTORS = DEFAULT_LISTS.c; MATERIALS = DEFAULT_LISTS.m; UNITS = DEFAULT_LISTS.u; SPECS = DEFAULT_LISTS.s; MAT_CATS = DEFAULT_LISTS.mc; FENCE_WORKS = DEFAULT_LISTS.fw; LEAVE_TYPES = DEFAULT_LISTS.lt; masterInfo = null;
+  WORKERS = DEFAULT_LISTS.w; CONTRACTORS = DEFAULT_LISTS.c; MATERIALS = DEFAULT_LISTS.m; UNITS = DEFAULT_LISTS.u; SPECS = DEFAULT_LISTS.s; MAT_CATS = DEFAULT_LISTS.mc; FENCE_WORKS = DEFAULT_LISTS.fw; LEAVE_TYPES = DEFAULT_LISTS.lt; PAYS = DEFAULT_LISTS.p; masterInfo = null;
 }
 function applyMaster(m){
   if (!m) return;
@@ -350,6 +372,8 @@ function applyMaster(m){
   SPECS = sp;   // 空なら手で書く形にもどる
   const lt = clean(m.leaveTypes).filter(x=>!/^その他/.test(x));
   if (lt.length) LEAVE_TYPES = lt;
+  const py = clean(m.pays).filter(x=>!/^その他/.test(x));
+  if (py.length) PAYS = py;
 }
 (function(){
   try { const s = JSON.parse(localStorage.getItem(KEY_MASTER)||"null"); if (s && s.master){ applyMaster(s.master); masterInfo = s; } } catch(e){}
@@ -447,8 +471,8 @@ async function shrink(file){
     return await new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error("変換失敗")), "image/jpeg", 0.75));
   } finally { URL.revokeObjectURL(url); }
 }
-function deleteDraftPhotos(d){
-  for (const a of d.activities) for (const p of (a.photos||[])) { delPhoto(p.id); photoURLs.delete(p.id); }
+function deleteDraftPhotos(d, keep){
+  for (const a of d.activities) for (const p of allPhotos(a)) { if (keep && keep.has(p.id)) continue; delPhoto(p.id); photoURLs.delete(p.id); }
 }
 
 // ---- 小道具 ----
@@ -481,12 +505,19 @@ const fmtTime = (ts) => {
 const workerName = (id) => (WORKERS.find(w=>w.id===id)||{name: String(id||"").startsWith("n:") ? id.slice(2) : "?"}).name;
 const contractorName = (id, fallback) => (CONTRACTORS.find(x=>x.id===id)||{name: String(id||"").startsWith("n:") ? id.slice(2) : fallback}).name;
 
-function newActivity(){
+// いつものメンバー＝マスター表のA2〜A6（上から5人）。新しい現場では最初から印をつけておく（入力する人はのぞく）
+const REGULAR_N = 5;
+const regularIds = () => WORKERS.slice(0, REGULAR_N).map(w=>w.id);
+// このスマホの持ち主（はじめに1回えらんだ人）の id。入力する人の最初の値にする
+const ownerId = () => { const o = getOwner(); if (!o) return ""; const w = WORKERS.find(x=>x.name===o); return w ? w.id : "n:"+o; };
+function newActivity(rep){
   return {id:uid("a"), kind:"現場作業", contractor:"", contractorOther:"", site:"", content:"",
-          workers:[], start:"", end:"", endNextDay:false, diffTime:false, overrides:{}, materials:[], photos:[], tasks:[], taskOther:""};
+          workers:regularIds().filter(id=>id!==rep), start:"", end:"", endNextDay:false, diffTime:false, overrides:{}, materials:[], photos:[], tasks:[], taskOther:"",
+          buys:[], dns:[]};
 }
 function newDraft(){
-  return {id:uid("d"), requestId:uid("req"), date:todayJST(), rep:"", activities:[newActivity()],
+  const rep = ownerId();
+  return {id:uid("d"), requestId:uid("req"), date:todayJST(), rep, activities:[newActivity(rep)],
           notes:"", createdAt:Date.now(), updatedAt:null};
 }
 
@@ -739,6 +770,7 @@ function renderHome(){
   if (tab==="rireki"){ renderHistory(); app.append(verLine()); return; }
 
   // いちばん上：新しい日報
+  if (upCount()) app.append(upBox());
   app.append(el("button",{class:"btn main wide big",onclick:()=>{cur=newDraft(); persist(); go("edit");}},"＋ 新しい日報を書く"));
   app.append(el("button",{class:"btn wide",style:"margin-top:8px",onclick:()=>{ lv = null; go("leave"); }},"休み・遅刻の連絡"));
 
@@ -811,7 +843,7 @@ async function testEndpoint(){
 // 送った日報を、あとで「直して出し直す」ために写しを残す（写真はスマホから消えるので入れない）
 function draftCopy(d){
   const c = JSON.parse(JSON.stringify(d));
-  c.activities.forEach(a=>{ a.photos = []; });
+  c.activities.forEach(clearDocPhotos);
   return c;
 }
 // 履歴から「直して出し直す」：前の内容を写した新しい下書きを作る。送るとスプシの前の行に取り消し線
@@ -823,7 +855,7 @@ function startCorrection(oldReq){
   const d = JSON.parse(JSON.stringify(s.draft));
   d.id = uid("d"); d.requestId = uid("req"); d.createdAt = Date.now(); d.updatedAt = null;
   d.corrects = oldReq; d.correctsReceipt = s.receipt;
-  d.activities.forEach(a=>{ a.photos = []; });
+  d.activities.forEach(clearDocPhotos);
   cur = d; persist(); go("edit");
 }
 // ============ 担当者用：日報を見る画面（#miru）。スプシに届いた日報を、日付ごとに履歴と同じ見た目で並べる ============
@@ -953,13 +985,28 @@ function renderDay(){
           el("tr",{}, el("td",{},"現場"), el("td",{}, x.site||"—")),
           el("tr",{}, el("td",{},"人と時間"), el("td",{}, x.workers.map(w=>el("div",{}, `${w.name}　${w.start||"?"}〜${w.end||"?"}`)))),
           el("tr",{}, el("td",{},"材料"), el("td",{}, x.materials ? String(x.materials).split("、").map(m=>el("div",{},m)) : "なし")),
-          el("tr",{}, el("td",{},"写真"), el("td",{}, Number(x.photos) ? `${x.photos}枚（まだ届きません）` : "なし")))));
+          el("tr",{}, el("td",{},"写真"), el("td",{}, Number(x.photos) ? `${x.photos}枚（まだ届きません）` : "なし")),
+          ...docRows(x.docs))));
     });
     card.append(el("div",{class:"small",style:"margin-top:6px"}, `連絡事項：${r.notes||"なし"}`));
     grid.append(card);
   }
   app.append(grid);
   app.append(el("button",{class:"btn wide",style:"margin-top:10px",onclick:()=>loadReports(miru.date)},"↻ 最新にする"));
+}
+// 担当者の画面：その現場の「買った材料」「納品書」。写真ボタンを押すと大きく出る
+function docRows(docs){
+  docs = docs || [];
+  const btns = (d, label) => [
+    ...(d.ids||[]).map((id,k)=>el("button",{type:"button",class:"docbtn",onclick:()=>viewDocPhoto(id)}, `📄 ${label}${k+1}`)),
+    (Number(d.total)||0) > (d.ids||[]).length ? el("span",{class:"small"}, `（写真 あと${Number(d.total)-(d.ids||[]).length}枚 送信待ち）`) : null];
+  const buys = docs.filter(d=>d.type==="購入"), dns = docs.filter(d=>d.type==="納品書");
+  return [
+    buys.length ? el("tr",{}, el("td",{},"買った材料"), el("td",{}, buys.map(d=>el("div",{style:"margin-bottom:6px"},
+      el("div",{}, [d.store, [d.item, d.qty ? d.qty+(d.unit||"") : ""].filter(Boolean).join(" "), d.amount ? yen(d.amount) : "", d.pay, d.memo].filter(Boolean).join("｜") || "—"),
+      el("div",{}, btns(d, "領収書")))))) : null,
+    dns.length ? el("tr",{}, el("td",{},"納品書"), el("td",{}, dns.map(d=>el("div",{style:"margin-bottom:6px"},
+      d.memo ? el("div",{}, d.memo) : null, el("div",{}, btns(d, "納品書")))))) : null];
 }
 function renderPerson(){
   app.append(rangeBar());
@@ -1073,7 +1120,8 @@ function renderSettings(){
     listBox("specs","規格"),
     listBox("units","単位"),
     listBox("fenceWorks","フェンスの作業","分類に「フェンス」が入る材料で、ボタンで出ます"),
-    listBox("leaveTypes","休みの種類","休み・遅刻の連絡で、ボタンで出ます。最後に「その他」は自動で出ます")));
+    listBox("leaveTypes","休みの種類","休み・遅刻の連絡で、ボタンで出ます。最後に「その他」は自動で出ます"),
+    listBox("pays","支払い方法","材料を買ったときにえらびます。最後に「その他」は自動で出ます")));
   // 休みの連絡のメール
   const mi = el("input",{type:"text",placeholder:"例：info@example.co.jp",value:(masterInfo.master.leaveMail||""),autocomplete:"off"});
   app.append(el("div",{class:"setbox",style:"margin-top:10px"}, el("h3",{},"休みの連絡を送るメール"),
@@ -1135,7 +1183,9 @@ function renderHistory(){
             x.content ? el("tr",{}, el("td",{},"内容"), el("td",{style:"white-space:pre-wrap"}, x.content)) : null,
             el("tr",{}, el("td",{},"人と時間"), el("td",{}, x.workers.map(w=>el("div",{}, w)))),
             el("tr",{}, el("td",{},"材料"), el("td",{}, x.materials.length ? x.materials.map(m=>el("div",{},m)) : "なし")),
-            el("tr",{}, el("td",{},"写真"), el("td",{}, x.photos ? `${x.photos}枚（このスマホには残っていません）` : "なし")))));
+            el("tr",{}, el("td",{},"写真"), el("td",{}, x.photos ? `${x.photos}枚（このスマホには残っていません）` : "なし")),
+            (x.buys||[]).length ? el("tr",{}, el("td",{},"買った材料"), el("td",{}, x.buys.map(t=>el("div",{},t)))) : null,
+            (x.dns||[]).length ? el("tr",{}, el("td",{},"納品書"), el("td",{}, x.dns.map(t=>el("div",{},t)))) : null)));
       });
       body.append(el("div",{class:"small"}, `連絡事項：${s.detail.notes||"なし"}`));
     } else {
@@ -1188,6 +1238,8 @@ function snapshot(d){
       site: a.site,
       workers: siteWorkers(d,a).map(w=>{const t=effective(a,w); return `${shortName(w)}　${t.start?tLabel(t.start):"?"}〜${t.end?tLabel(t.end):"?"}`;}),
       materials: a.materials.filter(hasMat).map(matText),
+      buys: (a.buys||[]).filter(buyHas).map(b=>(buyText(b)||"（書いていない）")+`（領収書${b.photos.length}枚）`),
+      dns: (a.dns||[]).filter(dnHas).map(n=>((n.memo||"").trim()||"納品書")+`（写真${n.photos.length}枚）`),
       photos: (a.photos||[]).length}))};
 }
 
@@ -1206,12 +1258,14 @@ window.addEventListener("scroll", () => { if (screen!=="edit" || jumpRaf) return
 let justDone = "";      // 「この現場はOK」を押した直後の現場（次の行き先を出す）
 // その現場だけの書き忘れ（送信前のチェックと同じ中身から、その現場の分だけ取り出す）
 const siteErrs = (i) => validate(cur).filter(e=>e.startsWith(`現場${i+1}：`)).map(e=>e.slice(`現場${i+1}：`.length));
+let moreOpen = new Set();   // 「ほかの人」を開いた現場
 let openAct = null;     // 開いている現場（1つだけ）。null＝まだ決めていない（いちばん下の現場を開く）
 let notesOpen = false;  // 連絡事項を開いているか
 function renderEdit(){
   const d = cur;
   if (openAct === null || (openAct !== "" && !d.activities.some(a=>a.id===openAct))) openAct = d.activities.length ? d.activities[d.activities.length-1].id : "";
-  const repSel = el("select",{onchange:(e)=>{d.rep=e.target.value;
+  const repSel = el("select",{onchange:(e)=>{const old = d.rep; d.rep=e.target.value;
+    if (old && !d.proxy && regularIds().includes(old)) d.activities.forEach(a=>{ if (!a.workers.includes(old)) a.workers.push(old); });
     // 入力する人は「いっしょに作業した人」に出さないので、えらんであったら外す
     d.activities.forEach(a=>{ if (a.workers.includes(d.rep)){ a.workers=a.workers.filter(x=>x!==d.rep); delete a.overrides[d.rep]; } });
     schedule(); render();}},
@@ -1246,9 +1300,10 @@ function renderEdit(){
         el("input",{type:"checkbox",checked:!!d.proxy,style:"width:18px;height:18px",onchange:(e)=>{ d.proxy = e.target.checked; schedule(); render(); }}),
         "代理で書く（自分は作業していない）"))));
 
+  app.append(el("datalist",{id:"dl-mats"}, MATERIALS.map(m=>el("option",{value:m}))));
   d.activities.forEach((a, i) => { const c = activityCard(a, i); const t = c.classList.contains("scard") ? c : c.querySelector(".scard"); t.id = "sec-a"+i; t.classList.add("jumpto"); app.append(c); });
 
-  app.append(el("button",{class:"btn wide addsite",onclick:()=>{const na=newActivity(); d.activities.push(na); openAct = na.id; persist(); render();
+  app.append(el("button",{class:"btn wide addsite",onclick:()=>{const na=newActivity(d.rep); d.activities.push(na); openAct = na.id; persist(); render();
     setTimeout(()=>{const t=document.getElementById("sec-a"+(d.activities.length-1)); if (t) t.scrollIntoView({behavior:"smooth"});},50);}},
     "＋ 現場を追加"));
 
@@ -1267,7 +1322,7 @@ function chipsSingle(opts, val, onPick){
 }
 
 function hasContent(a){
-  return a.site||a.content||a.workers.length||a.start||a.end||a.materials.length||a.contractor||(a.photos||[]).length;
+  return a.site||a.content||a.workers.length||a.start||a.end||a.materials.length||a.contractor||(a.photos||[]).length||(a.buys||[]).length||(a.dns||[]).length;
 }
 
 // 作業内容：選んだもの＋その他の文 → 1つの文（a.content）にまとめる。送信・確認・チェックは a.content を使う
@@ -1280,6 +1335,8 @@ function syncContent(a){
 function upgradeActivity(a){
   if (!Array.isArray(a.tasks)){ a.tasks = a.content ? ["その他"] : []; a.taskOther = a.content || ""; }
   if (typeof a.taskOther !== "string") a.taskOther = "";
+  if (!Array.isArray(a.buys)) a.buys = [];
+  if (!Array.isArray(a.dns)) a.dns = [];
 }
 
 function activityCard(a, i){
@@ -1299,7 +1356,7 @@ function activityCard(a, i){
     return el("div",{style:"display:contents"}, card, el("div",{class:"nextbox"},
       el("div",{class:"small"},`現場 ${i+1} は入力できました。次はどうしますか？`),
       el("div",{class:"btns"},
-        el("button",{class:"btn",onclick:()=>{ justDone=""; if (next){ openAct = next.id; } else { const na=newActivity(); d.activities.push(na); openAct = na.id; persist(); } render();
+        el("button",{class:"btn",onclick:()=>{ justDone=""; if (next){ openAct = next.id; } else { const na=newActivity(d.rep); d.activities.push(na); openAct = na.id; persist(); } render();
           setTimeout(()=>{ const t=document.getElementById("sec-a"+(i+1)); if (t) t.scrollIntoView({behavior:"smooth",block:"start"}); },30); }},
           next ? `現場 ${i+2} へ` : "＋ 次の現場"),
         el("button",{class:"btn main",onclick:()=>{ justDone=""; persist(); go("confirm"); }},"内容を確認へ"))));
@@ -1326,13 +1383,22 @@ function activityCard(a, i){
 
   // ② いっしょに作業した人
   c.append(el("div",{class:"lab sec"}, d.proxy ? "作業した人" : "いっしょに作業した人",
-    el("small",{}, d.proxy ? "全員えらぶ" : `${d.rep?shortName(d.rep)+"さんは自動で入ります・":""}ひとりならなし`)));
-  c.append(el("div",{class:"chips small5"}, WORKERS.filter(w=>w.id!==d.rep).map(w =>
-    el("button",{type:"button",class:"chip"+(a.workers.includes(w.id)?" on":""),onclick:()=>{
-      if (a.workers.includes(w.id)){ a.workers = a.workers.filter(x=>x!==w.id); delete a.overrides[w.id]; }
-      else a.workers.push(w.id);
+    el("small",{}, d.proxy ? "全員えらぶ" : "いつもの人に✓。いない人は押して外す")));
+  {
+    const regs = regularIds().filter(id=>id!==d.rep);
+    const others = WORKERS.map(w=>w.id).filter(id=>id!==d.rep && !regs.includes(id));
+    const showMore = moreOpen.has(a.id) || others.some(id=>a.workers.includes(id));
+    const toggleW = (id) => {
+      if (a.workers.includes(id)){ a.workers = a.workers.filter(x=>x!==id); delete a.overrides[id]; }
+      else a.workers.push(id);
       schedule(); render();
-    }}, shortName(w.id)))));
+    };
+    const wrow = (id) => el("button",{type:"button",class:"wrow"+(a.workers.includes(id)?" on":""),onclick:()=>toggleW(id)},
+      el("span",{}, shortName(id)), el("span",{class:"wck"}, a.workers.includes(id) ? "✓" : ""));
+    c.append(el("div",{class:"wlist"}, regs.map(wrow), showMore ? others.map(wrow) : null));
+    if (others.length && !showMore) c.append(el("button",{type:"button",class:"wmore",onclick:()=>{ moreOpen.add(a.id); render(); }}, `＋ ほかの人（${others.length}人）`));
+    if (!d.proxy && d.rep && !a.workers.length) c.append(el("div",{class:"small",style:"margin-top:4px"}, `${shortName(d.rep)}さん ひとりで作業`));
+  }
 
   // ③ 作業時間・作業内容
   c.append(el("div",{class:"lab sec"},"作業時間", el("small",{},"みんな同じ")));
@@ -1431,6 +1497,10 @@ function activityCard(a, i){
   });
   if (a.materials.length) c.append(el("button",{class:"btn wide",style:"min-height:42px;margin-top:4px",onclick:()=>{a.materials.push(newMat()); persist(); render();}},"＋ 材料を追加"));
 
+  // 買った材料（領収書）・納品書
+  a.buys.forEach((b,j)=>c.append(buyCard(a,b,j)));
+  a.dns.forEach((n,j)=>c.append(dnCard(a,n,j)));
+
   // ⑤ 現場の写真（写真があるときは一覧、ないときは下のボタン）
   if ((a.photos||[]).length) c.append(photoSection(a));
   // まだ書いていない材料・写真は「＋」ボタンだけ並べる
@@ -1438,6 +1508,9 @@ function activityCard(a, i){
   if (!a.materials.length) opts.push(el("button",{type:"button",class:"btn",onclick:()=>{a.materials.push(newMat()); persist(); render();}},"＋ 材料（任意）"));
   if (!(a.photos||[]).length) opts.push(photoSection(a, true));
   if (opts.length) c.append(el("div",{class:"optbtns",style:opts.length===1?"grid-template-columns:1fr":""}, opts));
+  c.append(el("div",{class:"optbtns",style:"margin-top:8px"},
+    el("button",{type:"button",class:"btn",onclick:()=>{ a.buys.push(newBuy()); persist(); render(); }},"＋ 買った材料（領収書）"),
+    el("button",{type:"button",class:"btn",onclick:()=>{ a.dns.push(newDn()); persist(); render(); }},"＋ 納品書")));
   // この現場はOK：書き忘れを見て、なければたたんで次の行き先を出す
   const errBox = el("div",{});
   c.append(errBox, el("button",{type:"button",class:"btn main wide siteok",onclick:()=>{
@@ -1451,14 +1524,14 @@ function activityCard(a, i){
     setTimeout(()=>{ const t=document.getElementById("sec-a"+i); if (t) t.scrollIntoView({behavior:"smooth",block:"start"}); },30);
   }},"✓ この現場はOK"));
   if (d.activities.length>1) c.append(el("div",{class:"sdel"}, el("button",{class:"btn ghost danger",style:"min-height:36px;padding:4px 6px;font-size:14px",onclick:()=>{
-      if (!hasContent(a) || confirm(`現場 ${i+1} を削除しますか？\n書いた内容と写真も消えます。`)){ for (const p of (a.photos||[])) delPhoto(p.id); d.activities.splice(i,1); persist(); render(); }
+      if (!hasContent(a) || confirm(`現場 ${i+1} を削除しますか？\n書いた内容と写真も消えます。`)){ for (const p of allPhotos(a)) delPhoto(p.id); d.activities.splice(i,1); persist(); render(); }
     }},"この現場を削除")));
   return card;
 }
 
 // 写真の小さい見本（img を先に置いて、中身はあとから読み込む）
 function thumb(id, onDel){
-  const img = el("img",{alt:"現場の写真"});
+  const img = el("img",{alt:"写真",onclick:()=>{ if (img.src) openLightbox(img.src); }});
   photoURL(id).then(u => { if (u) img.src = u; else img.alt = "読めません"; }).catch(()=>{ img.alt = "読めません"; });
   const box = el("div",{class:"ph"}, img);
   if (onDel) box.append(el("button",{type:"button","aria-label":"写真を削除",onclick:onDel},"×"));
@@ -1466,9 +1539,10 @@ function thumb(id, onDel){
 }
 
 const photoBusy = new Set();
-async function addPhotos(a, files){
+async function addPhotos(a, files, max){
+  max = max || MAX_PHOTOS;
   a.photos = a.photos || [];
-  const room = MAX_PHOTOS - a.photos.length;
+  const room = max - a.photos.length;
   const list = Array.from(files).slice(0, Math.max(0, room));
   const over = files.length - list.length;
   photoBusy.add(a.id); render();
@@ -1487,7 +1561,7 @@ async function addPhotos(a, files){
   persist(); render();
   const msg = [];
   if (ng) msg.push(`${ng}枚の写真を保存できませんでした。もう一度えらんでください。`);
-  if (over > 0) msg.push(`写真は1つの現場に${MAX_PHOTOS}枚までです。${over}枚は入れていません。`);
+  if (over > 0) msg.push(`写真はここに${max}枚までです。${over}枚は入れていません。`);
   if (msg.length) alert(msg.join("\n"));
 }
 
@@ -1516,18 +1590,153 @@ function photoSection(a, compact){
   return box;
 }
 
+// ---- 買った材料（領収書）・納品書 ----
+const DOC_MAX = 5;   // 1件あたりの写真
+const newBuy = () => ({id:uid("b"), store:"", item:"", qty:"", unit:"", amount:"", pay:"", payOther:"", memo:"", photos:[]});
+const newDn = () => ({id:uid("n"), memo:"", photos:[]});
+const payText = (b) => isOtherMat(b.pay) ? ((b.payOther||"").trim() || "その他") : (b.pay||"");
+const buyHas = (b) => !!((b.store||"").trim() || (b.item||"").trim() || String(b.qty||"") || String(b.amount||"") || b.pay || (b.memo||"").trim() || (b.photos||[]).length);
+const dnHas = (n) => !!((n.memo||"").trim() || (n.photos||[]).length);
+const yen = (v) => (v!=="" && v!=null && !isNaN(Number(v))) ? Number(v).toLocaleString("ja-JP")+"円" : "";
+const buyText = (b) => [ (b.store||"").trim(), [(b.item||"").trim(), String(b.qty||"") ? b.qty+(b.unit||"") : ""].filter(Boolean).join(" "), yen(b.amount), payText(b), (b.memo||"").trim() ].filter(Boolean).join("｜");
+const allPhotos = (a) => [...(a.photos||[]), ...(a.buys||[]).flatMap(b=>b.photos||[]), ...(a.dns||[]).flatMap(n=>n.photos||[])];
+const clearDocPhotos = (a) => { a.photos = []; (a.buys||[]).forEach(b=>b.photos=[]); (a.dns||[]).forEach(n=>n.photos=[]); };
+
+function docPhotos(it, label){
+  const inp = el("input",{type:"file",accept:"image/*",multiple:"multiple",class:"filehide",
+    onchange:(e)=>{ const fs = e.target.files; if (fs && fs.length) addPhotos(it, fs, DOC_MAX); }});
+  const busy = photoBusy.has(it.id), ph = it.photos || [];
+  return el("div",{style:"margin-top:6px"},
+    ph.length ? el("div",{class:"photos"}, ph.map((p,k)=>thumb(p.id, ()=>{
+      if (confirm(`この${label}の写真を削除しますか？`)){ delPhoto(p.id); photoURLs.delete(p.id); ph.splice(k,1); persist(); render(); }
+    }))) : null,
+    inp, el("button",{type:"button",class:"btn wide photo",style:"min-height:44px",disabled:busy||ph.length>=DOC_MAX,onclick:()=>inp.click()},
+      busy ? "写真を保存中…" : ph.length>=DOC_MAX ? "これ以上は入れられません" : `📷 ${label}の写真を入れる（${ph.length}／${DOC_MAX}枚）`));
+}
+function buyCard(a, b, j){
+  const set = (k) => (e) => { b[k] = e.target.value; schedule(); };
+  const base = withOther(PAYS, "その他");
+  const pays = (b.pay && !base.includes(b.pay)) ? [...base, b.pay] : base;
+  const paySel = el("select",{onchange:(e)=>{ const was = isOtherMat(b.pay); b.pay = e.target.value; schedule();
+    if (was !== isOtherMat(b.pay)){ render(); const f = document.querySelector(`[data-po="${b.id}"]`); if (f) f.focus(); } }},
+    el("option",{value:""},"支払い方法をえらぶ"), pays.map(p=>el("option",{value:p},p)));
+  paySel.value = b.pay || "";
+  const ub = UNITS.includes(b.unit||"") ? UNITS : [...UNITS, b.unit];
+  const unitSel = el("select",{onchange:set("unit")}, ub.map(u=>el("option",{value:u}, u||"単位")));
+  unitSel.value = b.unit || "";
+  return el("div",{class:"buy"},
+    el("div",{class:"bt"}, `買った材料 ${j+1}`,
+      el("button",{class:"btn ghost danger",style:"min-height:36px;padding:4px 8px;font-size:14px",onclick:()=>{
+        if (!buyHas(b) || confirm("この「買った材料」を削除しますか？\n領収書の写真も消えます。")){ for (const p of b.photos) delPhoto(p.id); a.buys.splice(j,1); persist(); render(); }
+      }},"削除")),
+    el("input",{type:"text",placeholder:"買ったお店（例：コメリ○○店）",value:b.store,oninput:set("store")}),
+    el("input",{type:"text",list:"dl-mats",placeholder:"品名（例：メッシュフェンス）",value:b.item,oninput:set("item")}),
+    el("div",{class:"grid2",style:"margin-top:6px"},
+      el("input",{type:"number",inputmode:"decimal",min:"0",step:"any",placeholder:"数量",value:b.qty,oninput:set("qty")}),
+      unitSel),
+    el("input",{type:"number",inputmode:"numeric",min:"0",step:"1",placeholder:"金額（円・税込）",value:b.amount,oninput:set("amount")}),
+    paySel,
+    isOtherMat(b.pay) ? el("input",{type:"text","data-po":b.id,placeholder:"支払い方法を書く（例：会社のカード）",value:b.payOther,oninput:set("payOther")}) : null,
+    el("textarea",{rows:"2",class:"short",placeholder:"その他メモ（自由に。例：雨で足りなくなったので追加）",value:b.memo,oninput:set("memo")}),
+    docPhotos(b, "領収書"));
+}
+function dnCard(a, n, j){
+  return el("div",{class:"buy dn"},
+    el("div",{class:"bt"}, `納品書 ${j+1}`,
+      el("button",{class:"btn ghost danger",style:"min-height:36px;padding:4px 8px;font-size:14px",onclick:()=>{
+        if (!dnHas(n) || confirm("この納品書を削除しますか？\n写真も消えます。")){ for (const p of n.photos) delPhoto(p.id); a.dns.splice(j,1); persist(); render(); }
+      }},"削除")),
+    docPhotos(n, "納品書"),
+    el("textarea",{rows:"2",class:"short",placeholder:"ひとことメモ（例：○○商事からフェンス10枚）",value:n.memo,oninput:(e)=>{ n.memo = e.target.value; schedule(); }}));
+}
+// 写真を大きく出す。×・まわりを押す・Escで閉じる。src がなければ「読みこんでいます…」
+function openLightbox(src, msg){
+  const close = () => { lb.remove(); document.removeEventListener("keydown", esc); };
+  const esc = (e) => { if (e.key === "Escape") close(); };
+  const lb = el("div",{class:"lightbox",onclick:(e)=>{ if (e.target === lb) close(); }},
+    src ? el("img",{src, alt:"写真"}) : el("div",{class:"lbmsg"}, msg || "読みこんでいます…"),
+    el("button",{type:"button",class:"lbx","aria-label":"閉じる",onclick:close},"×"));
+  document.body.append(lb); document.addEventListener("keydown", esc);
+  return lb;
+}
+// 担当者の画面：ドライブに保存した写真を、受け口から読んで大きく出す
+async function viewDocPhoto(id){
+  const lb = openLightbox("", "読みこんでいます…");
+  try {
+    const r = await fetchWithTimeout(getEndpoint() + "?photo=" + encodeURIComponent(id) + "&pass=" + encodeURIComponent(getPass()), {method:"GET"}, 30000);
+    const j = await r.json();
+    if (!j || j.ok !== true || !j.data) throw new Error((j && j.error) || "");
+    lb.firstChild.replaceWith(el("img",{src:"data:" + (j.mime || "image/jpeg") + ";base64," + j.data, alt:"写真"}));
+  } catch(e){
+    lb.firstChild.replaceWith(el("div",{class:"lbmsg"}, "読みこめませんでした。電波を確かめてください。" + (e.message ? "\n（" + e.message + "）" : "")));
+  }
+}
+
+// ---- 領収書・納品書の写真を、会社のドライブへ送る（日報が届いたあと1枚ずつ。電波が切れたら、あとで続きから） ----
+const KEY_UPLOADS = "nippo-test.uploads.v1";
+let uploading = false, upError = "";
+const blobToB64 = (blob) => new Promise((ok, ng) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1] || ""); fr.onerror = () => ng(fr.error); fr.readAsDataURL(blob); });
+function upCount(){ return Object.keys(loadAll(KEY_UPLOADS)).length; }
+function upStatusText(){
+  const n = upCount();
+  if (!n) return "";
+  if (uploading) return `領収書・納品書の写真を会社に送っています…（のこり ${n}枚）`;
+  return `まだ会社に届いていない写真が ${n}枚あります。` + (upError ? `（${upError}）` : "");
+}
+function refreshUpBox(){
+  document.querySelectorAll("[data-upbox]").forEach(b => {
+    const t = upStatusText();
+    b.style.display = t ? "" : "none";
+    b.querySelector("[data-uptext]").textContent = t || "";
+    const btn = b.querySelector("button"); if (btn) btn.style.display = (uploading || !t) ? "none" : "";
+  });
+}
+function upBox(){
+  const b = el("div",{class:"upbox","data-upbox":"1"}, el("div",{"data-uptext":"1"}),
+    el("button",{class:"btn wide",style:"margin-top:6px",onclick:()=>runUploads()},"いま送る"));
+  setTimeout(refreshUpBox, 0);
+  return b;
+}
+async function runUploads(){
+  if (uploading) return;
+  const ep = getEndpoint(); if (!ep) return;
+  if (!upCount()) { refreshUpBox(); return; }
+  uploading = true; upError = ""; refreshUpBox();
+  for (const k of Object.keys(loadAll(KEY_UPLOADS))){
+    const u = loadAll(KEY_UPLOADS)[k]; if (!u) continue;
+    try {
+      const blob = await getPhoto(u.photo);
+      if (!blob){ const q = loadAll(KEY_UPLOADS); delete q[k]; saveAll(KEY_UPLOADS, q); continue; }   // 写真がスマホから消えていたら、あきらめる
+      const data = await blobToB64(blob);
+      const r = await fetchWithTimeout(ep, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"},
+        body: JSON.stringify({kind:"photo", pass:getPass(), requestId:u.req, key:u.key, idx:u.idx, label:u.label, data})}, 60000);
+      const j = await r.json();
+      if (j && j.needPass){ upError = "合言葉がちがいます"; break; }
+      if (!j || j.ok !== true) throw new Error((j && j.error) || "返事がおかしい");
+      const q = loadAll(KEY_UPLOADS); delete q[k]; saveAll(KEY_UPLOADS, q);
+      delPhoto(u.photo); photoURLs.delete(u.photo);
+      refreshUpBox();
+    } catch(e){
+      upError = e.name === "AbortError" ? "時間切れ。電波のよい所で「いま送る」" : /データの形/.test(String(e.message)) ? "受け口が古い版です。担当者に連絡してください" : "送れませんでした。電波のよい所で「いま送る」";
+      break;
+    }
+  }
+  uploading = false; refreshUpBox();
+}
+window.addEventListener("online", () => runUploads());
+
 // 時刻は15分きざみのリストから選ぶ。5:00〜23:00 を順番に
 const pad2 = (n) => String(n).padStart(2,"0");
 const TIMES_MAIN = [], TIMES_EARLY = [];
 for (let h=5; h<=23; h++) for (const m of [0,15,30,45]) { if (h===23 && m>0) break; TIMES_MAIN.push(`${pad2(h)}:${pad2(m)}`); }
 const tLabel = (t) => { const [h,m] = t.split(":"); return `${Number(h)}:${m}`; };
 
-function timeSelect(label, val, onPick){
+function timeSelect(label, val, onPick, after){
   const s = el("select",{class:"tsel","aria-label":label||"時刻",onchange:(e)=>onPick(e.target.value)},
     el("option",{value:""}, label||"—"));
   // 前に入れた時刻がリストにない（例 8:10）ときも消えないように残す
   if (val && !TIMES_MAIN.includes(val) && !TIMES_EARLY.includes(val)) s.append(el("option",{value:val}, tLabel(val)));
-  s.append(...TIMES_MAIN.map(t=>el("option",{value:t}, tLabel(t))));
+  s.append(...TIMES_MAIN.filter(t=>!after || t > after).map(t=>el("option",{value:t}, tLabel(t))));
   s.value = val || "";
   return s;
 }
@@ -1536,9 +1745,13 @@ function timePair(o, set){
   const box = (label, sel) => el("div",{class:"tbox"}, el("span",{class:"tl"},label), sel);
   return el("div",{},
     el("div",{class:"timerow"},
-      box("開始", timeSelect("", o.start, (v)=>set("start",v))),
+      box("開始", timeSelect("", o.start, (v)=>{
+        set("start",v);
+        if (v && o.end && o.end <= v && !o.endNextDay) set("end","");   // 開始より前の終了は消す
+        render();
+      })),
       el("span",{},"〜"),
-      box("終了", timeSelect("", o.end, (v)=>set("end",v)))));
+      box("終了", timeSelect("", o.end, (v)=>set("end",v), o.endNextDay ? "" : o.start))));
 }
 
 // ---- 提出前のチェック ----
@@ -1564,6 +1777,11 @@ function validate(d){
     }
     a.materials.forEach((m,j)=>{
       if (m.qty!=="" && (isNaN(Number(m.qty)) || Number(m.qty)<0)) errs.push(`${n}：材料${j+1}の数量は0以上の数にしてください`);
+    });
+    (a.buys||[]).forEach((b,j)=>{
+      if (!buyHas(b)) return;
+      if (String(b.amount||"")!=="" && (isNaN(Number(b.amount)) || Number(b.amount)<0)) errs.push(`${n}：買った材料${j+1}の金額は0以上の数にしてください`);
+      if (String(b.qty||"")!=="" && (isNaN(Number(b.qty)) || Number(b.qty)<0)) errs.push(`${n}：買った材料${j+1}の数量は0以上の数にしてください`);
     });
   });
   return errs;
@@ -1591,7 +1809,11 @@ function renderConfirm(){
         const t=effective(a,w); return el("div",{}, `${workerName(w)}　${t.start||"?"}〜${t.end||"?"}`);}) : "—")),
       el("tr",{}, el("td",{},"材料"), el("td",{}, a.materials.filter(hasMat).length ? a.materials.filter(hasMat).map(m=>el("div",{}, matText(m))) : "なし")),
       el("tr",{}, el("td",{},"写真"), el("td",{}, (a.photos||[]).length ?
-        el("div",{class:"photos small"}, a.photos.map(p=>thumb(p.id))) : "なし")));
+        el("div",{class:"photos small"}, a.photos.map(p=>thumb(p.id))) : "なし")),
+      (a.buys||[]).filter(buyHas).length ? el("tr",{}, el("td",{},"買った材料"), el("td",{}, a.buys.filter(buyHas).map(b=>el("div",{style:"margin-bottom:4px"},
+        el("div",{}, buyText(b) || "（書いていない）"), b.photos.length ? el("div",{class:"photos small"}, b.photos.map(p=>thumb(p.id))) : el("div",{class:"small"},"領収書の写真なし"))))) : null,
+      (a.dns||[]).filter(dnHas).length ? el("tr",{}, el("td",{},"納品書"), el("td",{}, a.dns.filter(dnHas).map(x=>el("div",{style:"margin-bottom:4px"},
+        x.memo.trim() ? el("div",{}, x.memo.trim()) : null, x.photos.length ? el("div",{class:"photos small"}, x.photos.map(p=>thumb(p.id))) : el("div",{class:"small"},"写真なし"))))) : null);
     app.append(el("div",{class:"card act site-c"+(i%4)}, el("h2",{},el("span",{class:"sitebadge"},`現場 ${i+1}`)), t));
   });
   app.append(el("div",{class:"card"}, el("h2",{},"連絡事項"), el("div",{style:"white-space:pre-wrap"}, d.notes||"なし")));
@@ -1623,7 +1845,16 @@ function buildPayload(d){
     a.materials.filter(hasMat).forEach(m=>mats.push({siteNo:i+1, contractor:ctr, site:a.site, cat:m.cat||"",
       name:(m.name||"").trim() ? matName(m) : "", spec:specText(m), qty:(m.qty!=="" && m.qty!=null) ? String(m.qty) : "", unit:unitText(m), works:worksText(m)}));
   });
-  return {requestId:d.requestId, date:d.date, rep:workerName(d.rep)+(d.proxy?"（代理）":""), device:getOwner() ? getOwner()+"さんのスマホ" : "", notes:d.notes, rows, mats, pass:getPass(),
+  // 領収書・納品書シート用：1件で1行（写真はあとから1枚ずつ送る）
+  const docs = [];
+  d.activities.forEach((a,i)=>{
+    const ctr = a.contractor==="other" ? a.contractorOther : contractorName(a.contractor,"");
+    (a.buys||[]).filter(buyHas).forEach(b=>docs.push({key:b.id, type:"購入", siteNo:i+1, contractor:ctr, site:a.site,
+      store:(b.store||"").trim(), item:(b.item||"").trim(), qty:String(b.qty||""), unit:b.unit||"", amount:String(b.amount||""), pay:payText(b), memo:(b.memo||"").trim(), photos:b.photos.length}));
+    (a.dns||[]).filter(dnHas).forEach(n=>docs.push({key:n.id, type:"納品書", siteNo:i+1, contractor:ctr, site:a.site,
+      store:"", item:"", qty:"", unit:"", amount:"", pay:"", memo:(n.memo||"").trim(), photos:n.photos.length}));
+  });
+  return {requestId:d.requestId, date:d.date, rep:workerName(d.rep)+(d.proxy?"（代理）":""), docs, device:getOwner() ? getOwner()+"さんのスマホ" : "", notes:d.notes, rows, mats, pass:getPass(),
           corrects:d.corrects||"", correctsReceipt:d.correctsReceipt||""};
 }
 
@@ -1665,14 +1896,25 @@ async function send(){
   if (cur.corrects && sent[cur.corrects]) sent[cur.corrects].fixedBy = receipt;   // 前の日報に「訂正ずみ」の印
   saveAll(KEY_SENT, sent);   // 履歴の保存に失敗しても、送信そのものは届いている
 
+  // 領収書・納品書の写真は、届いた日報のあとに1枚ずつ送る（送れるまでスマホに残す）
+  const keep = new Set();
+  if (toSheet){
+    const q = loadAll(KEY_UPLOADS);
+    cur.activities.forEach(a=>{
+      (a.buys||[]).filter(buyHas).forEach(b=>b.photos.forEach((p,k)=>{ q[`${cur.requestId}:${b.id}:${k+1}`] = {req:cur.requestId, key:b.id, idx:k+1, photo:p.id, label:"領収書", at:Date.now()}; keep.add(p.id); }));
+      (a.dns||[]).filter(dnHas).forEach(n=>n.photos.forEach((p,k)=>{ q[`${cur.requestId}:${n.id}:${k+1}`] = {req:cur.requestId, key:n.id, idx:k+1, photo:p.id, label:"納品書", at:Date.now()}; keep.add(p.id); }));
+    });
+    saveAll(KEY_UPLOADS, q);
+  }
   // 「受け付けた」と確認できてから下書きを消す
-  deleteDraftPhotos(cur);
+  deleteDraftPhotos(cur, keep);
   removeDraft(cur.id);
   sending = false;
   cur = null;
   screen = "done";
   app.replaceChildren(
-    el("div",{class:"banner"}, toSheet ? "スプレッドシートに届きました。写真はまだ送っていません。" : "これは試作品です。どこにも届いていません（模擬送信）。"),
+    el("div",{class:"banner"}, toSheet ? "スプレッドシートに届きました。現場の写真はまだ送っていません（領収書・納品書は送ります）。" : "これは試作品です。どこにも届いていません（模擬送信）。"),
+    keep.size ? upBox() : null,
     el("div",{class:"card",style:"text-align:center"},
       el("h1",{}, toSheet ? "スプレッドシートに届きました" : "送信できました（模擬）"),
       el("div",{class:"small"},"受付番号"),
@@ -1680,6 +1922,7 @@ async function send(){
       el("div",{class:"small"},"下書きはこのスマホから消えました。「履歴」タブで見られます。")),
     el("button",{class:"btn main wide",onclick:()=>{tab="nippo"; go("home");}},"はじめの画面へ"));
   renderBar();
+  if (keep.size) runUploads();
 }
 
 // ---- 下のボタン帯 ----
@@ -1733,6 +1976,7 @@ function renderBar(){
 if (getEndpoint() && /（架空）$/.test(getOwner())) { try { localStorage.removeItem(KEY_OWNER); } catch(e){} }
 render();
 loadMaster(false);   // 開くたびにマスター表を読みにいく（失敗したら前の一覧のまま）
+setTimeout(runUploads, 1500);   // 前に送れなかった領収書・納品書の写真があれば、続きを送る
 
 // ===== 自動で最新にする =====
 // ホーム画面に追加したアイコンは、前の版を覚えていて古い画面を出すことがある。
