@@ -318,6 +318,9 @@ details.howto{border-top:1px dashed var(--line);padding:2px 0}
 details.howto summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}
 details.howto ol{margin:0 0 8px;padding-left:22px}
 details.howto li{margin:3px 0}
+.askov{position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;padding:12px}
+.askbox{background:#fff;border-radius:20px;padding:20px 16px calc(16px + env(safe-area-inset-bottom));width:100%;max-width:480px}
+.askq{font-size:20px;font-weight:700;margin-bottom:4px;color:var(--ink)}
 /* 買った材料・納品書 */
 .buy{background:#f3f7fb;border:1px solid #d3e2ee;border-radius:10px;padding:10px;margin:8px 0}
 .buy.dn{background:#f6f4fb;border-color:#ddd5ee}
@@ -346,7 +349,7 @@ details.howto li{margin:3px 0}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-s";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-t";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -828,7 +831,7 @@ function renderMySettings(){
       el("li",{},"書けたら「✓ この現場はOK」。ほかの現場があれば「＋ 現場を追加」"),
       el("li",{},"「内容を確認 →」で見直して、送る"))),
     el("details",{class:"howto"}, el("summary",{},"とちゅうでやめたいとき"), el("ol",{},
-      el("li",{},"自動で下書きに保存されます"),
+      el("li",{},"「← もどる」を押すと「下書きに残しますか？」と聞かれます。「下書きに残す」を押す"),
       el("li",{},"下のメニューの「下書き」→「続きを書く」で、続きから書けます"))),
     el("details",{class:"howto"}, el("summary",{},"休み・遅刻の連絡"), el("ol",{},
       el("li",{},"下のメニューのいちばん左「日報・連絡」→「休み・遅刻の連絡はこちら」"),
@@ -867,7 +870,7 @@ function renderHome(){
   app.append(el("nav",{class:"bnav"}, el("div",{class:"in"},
     navBtn("nippo", NAV_ICONS.clip, "日報・連絡"),
     navBtn("draft", NAV_ICONS.file, "下書き", nDraft),
-    el("button",{type:"button",class:"nb nfab",onclick:()=>{cur=newDraft(); persist(); go("edit");}},
+    el("button",{type:"button",class:"nb nfab",onclick:startNew},
       el("span",{class:"fab"}, svgSpan(NAV_ICONS.plus,"ni")), el("span",{class:"nl"},"書く")),
     navBtn("rireki", NAV_ICONS.hist, "送信履歴"),
     navBtn("settei", NAV_ICONS.gear, "設定"))));
@@ -886,7 +889,7 @@ function renderHome(){
   app.append(el("div",{class:"hello"}, svgSpan(NAV_ICONS.dog,"dog"),
     el("div",{class:"bubble"}, `${getOwner() ? getOwner()+"さん、" : ""}きょうもおつかれさま。日報を書こう`)));
   if (upCount()) app.append(upBox());
-  app.append(el("button",{type:"button",class:"bigcircle",onclick:()=>{cur=newDraft(); persist(); go("edit");}},
+  app.append(el("button",{type:"button",class:"bigcircle",onclick:startNew},
     svgSpan(NAV_ICONS.plus,"ni"), el("span",{},"日報を書く")));
   app.append(el("button",{type:"button",class:"leavelink",onclick:()=>{ lv = null; go("leave"); }},"休み・遅刻の連絡はこちら"));
   if (nDraft) app.append(el("button",{type:"button",class:"small",style:"display:block;margin:12px auto 0;background:none;border:0;color:var(--sub);text-decoration:underline;font-family:inherit;cursor:pointer",onclick:()=>{tab="draft"; render();}}, `まだ送っていない下書きが ${nDraft}件 あります`));
@@ -975,7 +978,7 @@ function startCorrection(oldReq){
   d.id = uid("d"); d.requestId = uid("req"); d.createdAt = Date.now(); d.updatedAt = null;
   d.corrects = oldReq; d.correctsReceipt = s.receipt;
   d.activities.forEach(clearDocPhotos);
-  cur = d; persist(); go("edit");
+  cur = d; freshId = d.id; persist(); go("edit");
 }
 // ============ 担当者用：日報を見る画面（#miru）。スプシに届いた日報を、日付ごとに履歴と同じ見た目で並べる ============
 const isMiru = () => { try { return sessionStorage.getItem("nippo-test.miru") === "1"; } catch(e){ return false; } };
@@ -1414,7 +1417,7 @@ function renderEdit(){
   repSel.value = d.rep;
   const now = new Date();
   app.append(el("div",{class:"etop"},
-    el("button",{class:"btn ghost",onclick:()=>{persist(); openAct = null; notesOpen = false; go("home");}},"← 一覧へ"),
+    el("button",{class:"btn ghost",onclick:leaveEdit},"← もどる"),
     el("span",{class:"dt"}, fmtDate(`${now.getFullYear()}-${pad2(now.getMonth()+1)}-${pad2(now.getDate())}`))));
   app.append(el("div",{class:"etitle"}, el("b",{},"業務日報"), el("span",{},"お疲れ様です")));
   if (!getEndpoint()) app.append(el("div",{class:"enote"}, "試作品です。名前・会社名は架空で、送信しても会社には届きません。"));
@@ -1461,6 +1464,28 @@ function chipsSingle(opts, val, onPick){
     el("button",{type:"button",class:"chip"+(val===v?" on":""),onclick:()=>onPick(val===v?"":v)},label)));
 }
 
+// 新しく書きはじめた日報（2026-12-18-t）。もどるときに「下書きに残しますか？」と聞く。続きを書いた下書きは聞かずにそのまま残す
+let freshId = null;
+function startNew(){ cur = newDraft(); freshId = cur.id; persist(); go("edit"); }
+const draftHasContent = (d) => d.activities.some(hasContent) || (d.notes||"").trim();
+function backHome(){ openAct = null; notesOpen = false; freshId = null; go("home"); }
+function dropDraft(d){ clearTimeout(saveTimer); deleteDraftPhotos(d); removeDraft(d.id); cur = null; }
+function leaveEdit(){
+  if (!cur) return backHome();
+  persist();
+  if (cur.id !== freshId) return backHome();                       // 前からある下書き：そのまま
+  if (!draftHasContent(cur)) { dropDraft(cur); return backHome(); }  // 何も書いていない：残さない
+  const d = cur;
+  const close = () => ov.remove();
+  const ov = el("div",{class:"askov",onclick:(e)=>{ if (e.target===ov) close(); }},
+    el("div",{class:"askbox"},
+      el("div",{class:"askq"},"下書きに残しますか？"),
+      el("div",{class:"small",style:"margin-bottom:14px"},"残すと「下書き」から、あとで続きを書けます。"),
+      el("button",{class:"btn main wide",onclick:()=>{ close(); backHome(); }},"下書きに残す"),
+      el("button",{class:"btn wide danger",style:"margin-top:8px",onclick:()=>{ close(); dropDraft(d); backHome(); }},"残さずに消す"),
+      el("button",{class:"btn ghost wide",style:"margin-top:8px",onclick:close},"書くのに戻る")));
+  document.body.append(ov);
+}
 function hasContent(a){
   return a.site||a.content||a.workers.length||a.start||a.end||a.materials.length||a.contractor||(a.photos||[]).length||(a.buys||[]).length||(a.dns||[]).length;
 }
