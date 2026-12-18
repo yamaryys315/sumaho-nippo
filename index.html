@@ -349,7 +349,7 @@ details.howto li{margin:3px 0}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-v";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-w";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -1363,7 +1363,13 @@ const withOther = (list, label) => list.some(x=>BARE_OTHER.test(x)) ? list : [..
 const catList = () => { const cats=[]; MAT_CATS.forEach(([c])=>{ const k=c||"その他"; if (!cats.includes(k)) cats.push(k); }); if (!cats.includes("その他")) cats.push("その他"); return cats; };
 const matsOfCat = (cat) => MAT_CATS.filter(([c])=>(c||"その他")===cat).map(([,n])=>n);
 const isFenceCat = (cat) => /フェンス/.test(String(cat||"").normalize("NFKC"));   // 半角の「ﾌｪﾝｽ」でもOK
-const worksText = (m) => [...(isFenceCat(m.cat) ? (m.works||[]) : []), (m.work||"").trim()].filter(Boolean).join("・");
+// 基礎ブロックの作業（2026-12-18-w）：「基礎入れ」と「その他」のボタン。その他を押すと自由に書く欄が出る
+const isBlockCat = (m) => /基礎ブロック/.test(String((m.cat||"")+(m.name||"")).normalize("NFKC"));
+const BLOCK_WORKS = ["基礎入れ","その他"];
+const worksFor = (m) => isFenceCat(m.cat) ? FENCE_WORKS : isBlockCat(m) ? BLOCK_WORKS : [];
+const worksText = (m) => { const ws = worksFor(m).length ? (m.works||[]) : [];
+  const t = (m.work||"").trim();
+  return [...ws.filter(w => !(isBlockCat(m) && w==="その他" && t)), t].filter(Boolean).join("・"); };
 const unitText = (m) => (isOtherMat(m.unit) ? (m.unitOther||"").trim() : (m.unit||""));
 const specText = (m) => (isOtherMat(m.spec) ? (m.specOther||"").trim() : (m.spec||"").trim());
 // 分類だけ・種類だけ・作業内容だけでもOK。わからない所は書かない
@@ -1601,7 +1607,7 @@ function activityCard(a, i){
         const sel = el("select",{"data-cn":mt.id,style:"margin-bottom:6px",onchange:(e)=>{
           mt.cat = e.target.value;
           if (mt.name && !matsOfCat(mt.cat).includes(mt.name) && !isOtherMat(mt.name)){ mt.name=""; mt.other=""; }
-          if (!isFenceCat(mt.cat)) mt.works = [];
+          mt.works = (mt.works||[]).filter(w => worksFor(mt).includes(w));
           schedule(); render();
         }}, el("option",{value:""},"材料の分類をえらぶ"), all.map(h=>el("option",{value:h},h)));
         sel.value = mt.cat || "";
@@ -1650,16 +1656,18 @@ function activityCard(a, i){
         placeholder:"単位を書く（例：ケース）",oninput:(e)=>{mt.unitOther=e.target.value; schedule();}}) : null,
       (specsFor(mt).length && isOtherMat(mt.spec)) ? el("input",{type:"text",style:"margin-top:6px","data-so":mt.id,value:mt.specOther||"",
         placeholder:"規格を書く（例：H1200）",oninput:(e)=>{mt.specOther=e.target.value; schedule();}}) : null,
-      isFenceCat(mt.cat) ? el("div",{style:"margin-top:8px"},
+      worksFor(mt).length ? el("div",{style:"margin-top:8px"},
         el("div",{class:"small"},"何をした（いくつでも）"),
-        el("div",{class:"chips small5"}, FENCE_WORKS.map(w =>
+        el("div",{class:"chips small5"}, worksFor(mt).map(w =>
           el("button",{type:"button",class:"chip"+((mt.works||[]).includes(w)?" on":""),onclick:()=>{
-            const cur = mt.works||[];
-            mt.works = cur.includes(w) ? cur.filter(x=>x!==w) : FENCE_WORKS.filter(x=>x===w||cur.includes(x));
+            const cur = mt.works||[], list = worksFor(mt);
+            mt.works = cur.includes(w) ? cur.filter(x=>x!==w) : list.filter(x=>x===w||cur.includes(x));
             schedule(); render();
+            if (isBlockCat(mt) && w==="その他" && mt.works.includes(w)){ const f=document.querySelector(`[data-wo="${mt.id}"]`); if (f) f.focus(); }
           }}, w)))) : null,
-      el("input",{type:"text",style:"margin-top:6px",placeholder:isFenceCat(mt.cat)?"ほかにしたこと（自由に）":"何をした（例：据え付け）",value:mt.work||"",
-        oninput:(e)=>{mt.work=e.target.value; schedule();}})
+      (!isBlockCat(mt) || (mt.works||[]).includes("その他")) ? el("input",{type:"text",style:"margin-top:6px","data-wo":mt.id,
+        placeholder:isBlockCat(mt)?"その他にしたことを書く":isFenceCat(mt.cat)?"ほかにしたこと（自由に）":"何をした（例：据え付け）",value:mt.work||"",
+        oninput:(e)=>{mt.work=e.target.value; schedule();}}) : null
     ));
   });
   if (a.materials.length) c.append(el("button",{class:"btn wide",style:"min-height:42px;margin-top:4px",onclick:()=>{a.materials.push(newMat()); persist(); render();}},"＋ 材料を追加"));
