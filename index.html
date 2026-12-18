@@ -270,7 +270,7 @@ details.hrow summary b{flex:0 0 auto}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-d";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-e";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -579,16 +579,29 @@ function renderConnecting(){
     failed ? el("button",{class:"btn main wide big",onclick:()=>loadMaster(false)},"もう一度つなぐ") : null));
 }
 
+// 持ち主をえらび直す：まちがえたとき用。勝手に変えられないよう、合言葉をもう一度入れてもらう
+function changeOwner(){
+  if (!confirm(`このスマホは、いま「${getOwner()}さんのスマホ」です。\n選び直しますか？`)) return;
+  const saved = getPass();
+  if (saved){
+    const v = prompt("選び直すには、合言葉を入れてください");
+    if (v === null) return;
+    if (v.trim() !== saved){ alert("合言葉がちがいます。選び直しはしませんでした。"); return; }
+  }
+  try { localStorage.removeItem(KEY_OWNER); } catch(e){}
+  go("owner");
+}
+
 // ---- このスマホの持ち主をえらぶ（はじめに1回だけ） ----
 function renderOwner(){
   const sel = el("select",{}, el("option",{value:""},"えらぶ"), WORKERS.map(w=>el("option",{value:w.name},w.name)));
   app.append(el("div",{class:"card"},
     el("h2",{},"このスマホはだれのですか？"),
-    el("div",{class:"small",style:"margin-bottom:8px"},"はじめの1回だけ聞きます。送った日報に「〇〇さんのスマホ」と入ります。"),
+    el("div",{class:"small",style:"margin-bottom:8px"},"はじめの1回だけ聞きます。送った日報に「〇〇さんのスマホ」と入ります。まちがえたら、ホームの右上の「変える」から選び直せます。"),
     sel,
     el("div",{style:"margin-top:10px"}, el("button",{class:"btn main wide big",onclick:()=>{
       const v = sel.value; if (!v){ alert("名前をえらんでください"); return; }
-      if (!confirm(`「${v}さんのスマホ」にします。いいですか？\n\nあとから変えるときは、担当者に言ってください。`)) return;
+      if (!confirm(`「${v}さんのスマホ」にします。いいですか？\n\nまちがえたときは、ホームの右上の「変える」から、合言葉を入れて選び直せます。`)) return;
       try { localStorage.setItem(KEY_OWNER, v); } catch(e){ alert("このブラウザでは覚えておけません。SafariかChromeで開いてください。"); return; }
       go("home");
     }},"これで決める")),
@@ -691,7 +704,8 @@ function renderHome(){
   app.append(el("div",{class:"tabs"},
     el("button",{class:"tab"+(tab==="nippo"?" on":""),onclick:()=>{tab="nippo"; render();}},"業務日報"),
     el("button",{class:"tab"+(tab==="rireki"?" on":""),onclick:()=>{tab="rireki"; render();}},"履歴")));
-  if (getOwner()) app.append(el("div",{class:"small",style:"text-align:right;margin:-4px 4px 8px"},`このスマホ：${getOwner()}さん`));
+  if (getOwner()) app.append(el("div",{class:"small",style:"text-align:right;margin:-4px 4px 8px"},`このスマホ：${getOwner()}さん　`,
+    el("a",{href:"#",onclick:(e)=>{ e.preventDefault(); changeOwner(); }},"変える")));
   if (tab==="rireki"){ renderHistory(); app.append(verLine()); return; }
 
   // いちばん上：新しい日報
