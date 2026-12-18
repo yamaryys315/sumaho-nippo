@@ -320,6 +320,8 @@ html[data-theme="yellow"] .bigcircle{color:var(--ink)}
 .mirucard.istest{background:#fffbe8 !important;border-style:dashed}
 .mtest{display:inline-block;font-size:12px;font-weight:700;background:#fff3c4;color:#6b5300;border-radius:6px;padding:1px 8px;margin-bottom:6px}
 .mtest.in{margin:0 6px 0 0}
+.everrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 6px}
+.everrow .verbadge{margin:0}
 .verbadge{display:inline-block;font-size:12.5px;line-height:1.5;color:var(--sub);background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:2px 10px;margin:-6px 0 10px 2px}
 .verbadge.ok{color:#2e7d5b;background:#e6f4ec;border-color:#bfe3cf}
 button.verbadge.old{font-family:inherit;font-size:14px;font-weight:700;color:#7a3e00;background:#ffe3b8;border-color:#f2b766;padding:6px 14px;cursor:pointer}
@@ -365,8 +367,10 @@ details.howto li{margin:3px 0}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-z7";   // 公開するたびに上げる（自動で最新にする目印）
-let verState = "";   // 画面の上の印（最新です／新しい版があります）。最初の表示より前に用意しておく
+const APP_VERSION = "2026-12-18-z8";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_UPDATED = "2026-12-18 16:06";   // この版を公開した日時（印に出す）
+let verState = "";
+let verCheckedAt = null;   // 最新かどうかを最後に確かめた時刻   // 画面の上の印（最新です／新しい版があります）。最初の表示より前に用意しておく
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -851,6 +855,8 @@ function fontPicker(){
 }
 function reloadLatest(){
   try { sessionStorage.removeItem("nippo-test.updtry"); } catch(err){}
+  // 書く画面から読みこみ直すときは、書いた分を保存して、読みこみ後に同じ下書きを開く（2026-12-18-z8）
+  if (screen === "edit" && cur){ try { persist(); sessionStorage.setItem("nippo-test.reopen", cur.id); } catch(err){} }
   const q = new URLSearchParams(location.search); q.set("v", Date.now().toString(36));
   location.replace(location.pathname + "?" + q.toString().replace(/=(?=&|$)/g, "") + location.hash);
 }
@@ -1588,6 +1594,9 @@ function renderEdit(){
   app.append(el("div",{class:"etop"},
     el("button",{class:"btn ghost",onclick:leaveEdit},"← もどる"),
     el("span",{class:"dt"}, fmtDate(`${now.getFullYear()}-${pad2(now.getMonth()+1)}-${pad2(now.getDate())}`))));
+  // いちばん上：最新かどうかの印と「最新を読みこむ」（書いた分は保存してから読みこむ）
+  app.append(el("div",{class:"everrow"}, verBadge(),
+    el("button",{type:"button",class:"btn reload",onclick:reloadLatest,"aria-label":"最新を読みこむ"},"↻ 最新")));
   app.append(el("div",{class:"etitle"}, el("b",{},"業務日報"), el("span",{},"お疲れ様です")));
   if (!getEndpoint()) app.append(el("div",{class:"enote"}, "試作品です。名前・会社名は架空で、送信しても会社には届きません。"));
   if (d.corrects) app.append(el("div",{class:"banner",style:"border-color:#7fb3e0;background:#eaf3fb"},
@@ -2312,6 +2321,11 @@ function renderBar(){
 
 // 前の版で、見本（架空）の名前を持ち主にえらんでしまったスマホは、えらび直してもらう
 if (getEndpoint() && /（架空）$/.test(getOwner())) { try { localStorage.removeItem(KEY_OWNER); } catch(e){} }
+// 書く画面で「最新を読みこむ」を押したときは、同じ下書きの続きから開く
+try {
+  const rid = sessionStorage.getItem("nippo-test.reopen");
+  if (rid){ sessionStorage.removeItem("nippo-test.reopen"); const dd = freshDrafts()[rid]; if (dd){ cur = dd; lastSaved = dd.updatedAt; screen = "edit"; } }
+} catch(e){}
 render();
 loadMaster(false);   // 開くたびにマスター表を読みにいく（失敗したら前の一覧のまま）
 setTimeout(runUploads, 1500);   // 前に送れなかった領収書・納品書の写真があれば、続きを送る
@@ -2320,17 +2334,24 @@ setTimeout(runUploads, 1500);   // 前に送れなかった領収書・納品書
 // ホーム画面に追加したアイコンは、前の版を覚えていて古い画面を出すことがある。
 // 開いたとき・アプリに戻ったときに、公開中の版の番号をこっそり確かめ、ちがえば読みこみ直す（入力中は待つ）
 // 確かめた結果を、画面の上の印に出す（2026-12-18-z7）：ok＝最新です／old＝新しい版がある／offline＝確かめられない
-function setVer(st){ if (verState === st) return; verState = st; if (screen === "home") render(); }
+function setVer(st){
+  verCheckedAt = new Date();
+  if (verState === st){ document.querySelectorAll(".verbadge").forEach(b => b.replaceWith(verBadge())); return; }
+  verState = st;
+  if (screen === "home") { render(); return; }
+  document.querySelectorAll(".verbadge").forEach(b => b.replaceWith(verBadge()));   // 書く画面は、入力をじゃましないよう印だけ入れかえる
+}
 async function checkUpdate(){
   if (!/\.github\.io$/.test(location.hostname)) return;   // Macの試作では動かさない
-  if (screen === "edit" || screen === "confirm" || screen === "leave" || sending || leaveSending) return;   // 書いている途中・送る途中は読みこみ直さない
+  if (sending || leaveSending) return;
+  const writing = (screen === "edit" || screen === "confirm" || screen === "leave");   // 書いている途中は、勝手に読みこみ直さず印だけ出す
   try {
     const r = await fetch(location.pathname + "?vcheck=" + Date.now(), {cache:"no-store"});
     const m = (await r.text()).match(/APP_VERSION = "([^"]+)"/);
     if (!m) return;
     if (m[1] === APP_VERSION){ setVer("ok"); return; }
     let tried = ""; try { tried = sessionStorage.getItem("nippo-test.updtry") || ""; } catch(e){}
-    if (tried === m[1]){ setVer("old"); return; }   // 1回ためして同じなら、くり返さず「新しい版があります」ボタンを出す
+    if (writing || tried === m[1]){ setVer("old"); return; }   // 1回ためして同じなら、くり返さず「新しい版があります」ボタンを出す
     try { sessionStorage.setItem("nippo-test.updtry", m[1]); } catch(e){}
     const q = new URLSearchParams(location.search); q.set("v", m[1]);
     location.replace(location.pathname + "?" + q.toString().replace(/=(?=&|$)/g, "") + location.hash);
@@ -2346,11 +2367,14 @@ window.addEventListener("pageshow", (e) => { if (e.persisted) checkUpdate(); });
 // 画面のいちばん下に、いまの版を小さく出す（古い画面かどうかを見分ける目印）
 // 画面の上の小さな印：いまの版が最新かどうか
 function verBadge(){
-  const short = APP_VERSION.replace(/^\d{4}-(\d{2})-(\d{2})-/, (m,a,b)=>`${Number(a)}/${Number(b)}-`);
-  if (verState === "old") return el("button",{type:"button",class:"verbadge old",onclick:reloadLatest},"新しい版があります。ここを押して更新");
-  if (verState === "ok") return el("div",{class:"verbadge ok"},`✓ 最新です（版 ${short}）`);
-  if (verState === "offline") return el("div",{class:"verbadge"},`版 ${short}（電波がなく、最新か確かめられません）`);
-  return el("div",{class:"verbadge"}, /\.github\.io$/.test(location.hostname) ? `版 ${short}　たしかめています…` : `版 ${short}（Macの試作）`);
+  // 「12月18日 15:40 更新」の形にする
+  const mu = APP_UPDATED.match(/^\d{4}-(\d{2})-(\d{2}) (\d{2}:\d{2})/);
+  const short = mu ? `${Number(mu[1])}月${Number(mu[2])}日 ${mu[3]} 更新` : APP_VERSION;
+  const chk = verCheckedAt ? `・${pad2(verCheckedAt.getHours())}:${pad2(verCheckedAt.getMinutes())} 確認` : "";
+  if (verState === "old") return el("button",{type:"button",class:"verbadge old",onclick:reloadLatest}, screen === "edit" ? "新しい版があります。ここを押して更新（書いた分は残ります）" : "新しい版があります。ここを押して更新");
+  if (verState === "ok") return el("div",{class:"verbadge ok"},`✓ 最新です（${short}${chk}）`);
+  if (verState === "offline") return el("div",{class:"verbadge"},`${short}の版（電波がなく、最新か確かめられません）`);
+  return el("div",{class:"verbadge"}, /\.github\.io$/.test(location.hostname) ? `${short}の版　たしかめています…` : `${short}の版（Macの試作）`);
 }
 function verLine(){
   return el("div",{class:"small",style:"text-align:center;margin:14px 0 4px;opacity:.7"}, `版 ${APP_VERSION}　`,
