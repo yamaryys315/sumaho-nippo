@@ -359,7 +359,7 @@ details.howto li{margin:3px 0}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-z";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-z2";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -850,7 +850,7 @@ function renderMySettings(){
         el("button",{class:"btn ghost wide",style:"margin-top:6px",onclick:leaveAdmin},"このスマホから「管理」を消す"))
     : box("担当者の方へ",
         el("div",{class:"small",style:"margin-bottom:8px"},"担当者の合言葉を入れると、いちばん上に「職人さんの画面｜管理」の切りかえが出ます。職人さんは使いません。"),
-        el("button",{class:"btn wide",onclick:enterAdmin},"担当者の合言葉を入れる")));
+        el("button",{class:"btn wide",onclick:()=>{ mode="kanri"; go("home"); }},"担当者の合言葉を入れる")));
   app.append(box("使い方",
     el("details",{class:"howto"}, el("summary",{},"日報を書く"), el("ol",{},
       el("li",{},"下のメニューのまん中の「＋ 書く」（または日報・連絡の大きな丸）を押す"),
@@ -885,24 +885,38 @@ const isAdmin = () => !!getAdmin();
 // 画面のモード（2026-12-18-z）：worker＝職人さんの画面、kanri＝管理。担当者のスマホは管理から始まる
 let mode = isAdmin() ? "kanri" : "worker";
 const adminQ = () => "&admin=" + encodeURIComponent(getAdmin());
-// スプシから「担当者の合言葉がちがう」と言われたら：このスマホから消して、設定で入れ直してもらう
+// 担当者の合言葉は、ポップアップ（prompt）を使わず画面の中の入力欄で入れる。LINEの中のブラウザではポップアップが出ないことがあるため（2026-12-18-z2）
+let adminMsg = "";
+// スプシから「担当者の合言葉がちがう」と言われたら：このスマホから消して、管理の入口で入れ直してもらう
 function adminLost(){
   try { localStorage.removeItem(KEY_ADMIN); } catch(e){}
-  alert("担当者の合言葉が変わったか、ちがっています。\n「設定」から担当者の合言葉を入れ直してください。");
-  mode = "worker"; tab = "settei"; go("home");
+  adminMsg = "担当者の合言葉が変わったか、ちがっています。もう一度入れてください。";
+  mode = "kanri"; go("home");
 }
-async function enterAdmin(){
-  const v = (prompt("担当者の合言葉を入れてください\n（みんなの合言葉とは別のものです）") || "").trim();
-  if (!v) return;
-  const ep = getEndpoint(); if (!ep){ alert("送り先が入っていないので、確かめられません。"); return; }
+function adminForm(){
+  const inp = el("input",{type:"text",autocomplete:"off",autocapitalize:"off",spellcheck:"false",placeholder:"担当者の合言葉"});
+  const btn = el("button",{type:"button",class:"btn main wide big",onclick:()=>enterAdmin(inp.value, btn)},"管理に入る");
+  inp.addEventListener("keydown", (e)=>{ if (e.key === "Enter") enterAdmin(inp.value, btn); });
+  return el("div",{}, inp, el("div",{style:"margin-top:10px"}, btn),
+    adminMsg ? el("div",{class:"banner warn",style:"margin-top:10px"}, adminMsg) : null);
+}
+async function enterAdmin(v, btn){
+  v = String(v||"").trim();
+  const say = (m) => { adminMsg = m; render(); };
+  if (!v) return say("担当者の合言葉を入れてください。");
+  const ep = getEndpoint(); if (!ep) return say("送り先が入っていないので、確かめられません。");
+  if (btn){ btn.disabled = true; btn.textContent = "たしかめています…"; }
   try {
     const r = await fetchWithTimeout(ep, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify({action:"checkAdmin", pass:getPass(), admin:v})}, 30000);
     const j = await r.json();
-    if (j && j.needPass){ lockOut(); go("lock"); return; }
-    if (j && j.ok === true){ try { localStorage.setItem(KEY_ADMIN, v); } catch(e){ alert("このブラウザでは覚えておけません。"); return; } mode = "kanri"; miruTab = "day"; go("home"); return; }
-    if (j && j.needAdmin){ alert("担当者の合言葉がちがいます。\nスプシの「マスター」のJ6に書いた言葉を入れてください。"); return; }
-    alert("スプシの受け口がまだ古い版のようです。会社のApps Scriptで貼り直し（新バージョンでデプロイ）をしてから、もう一度入れてください。");
-  } catch(e){ alert("つながりませんでした。電波のよい所でもう一度入れてください。"); }
+    if (j && j.needPass){ adminMsg = ""; lockOut(); go("lock"); return; }
+    if (j && j.ok === true){
+      try { localStorage.setItem(KEY_ADMIN, v); } catch(e){ return say("このブラウザでは覚えておけません。SafariかChromeで開いてください。"); }
+      adminMsg = ""; mode = "kanri"; miruTab = "day"; go("home"); return;
+    }
+    if (j && j.needAdmin) return say("担当者の合言葉がちがいます。スプシの「マスター」のJ6に書いた言葉を入れてください。");
+    say("スプシの受け口がまだ古い版のようです。Apps Scriptで「デプロイを管理 → 鉛筆 → 新バージョン → デプロイ」をしてから、もう一度入れてください。");
+  } catch(e){ say("つながりませんでした。電波のよい所でもう一度入れてください。"); }
 }
 function leaveAdmin(){
   if (!confirm("このスマホから「管理」タブを消しますか？\n（もう一度出すには、担当者の合言葉を入れ直します）")) return;
@@ -1148,7 +1162,7 @@ function renderKanri(){
   if (!isAdmin()){
     app.append(el("div",{class:"card"}, el("h2",{},"担当者の合言葉を入れてください"),
       el("div",{class:"small",style:"margin-bottom:10px"},"「管理」は担当者さんだけが使えます。みんなの合言葉とは別の、担当者の合言葉を1回入れると、このスマホで管理ができるようになります。"),
-      el("button",{class:"btn main wide big",onclick:enterAdmin},"担当者の合言葉を入れる"),
+      adminForm(),
       el("button",{class:"btn ghost wide",style:"margin-top:8px",onclick:()=>{ mode="worker"; tab="nippo"; go("home"); }},"職人さんの画面にもどる")));
     return;
   }
