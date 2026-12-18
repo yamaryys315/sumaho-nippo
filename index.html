@@ -308,6 +308,15 @@ html[data-theme="yellow"] .bigcircle{color:var(--ink)}
 .bigcircle:active{transform:scale(.97)}
 .leavelink{display:block;margin:22px auto 0;background:none;border:0;font-family:inherit;font-size:17px;color:var(--ink);text-decoration:underline;text-underline-offset:4px;cursor:pointer;min-height:44px}
 .htitle{font-size:22px;margin:0;color:var(--ink)}
+.modesw{display:flex;background:#ebe6e1;border-radius:999px;padding:3px;margin:0 0 10px}
+.modesw button{flex:1;border:0;background:none;border-radius:999px;padding:9px 4px;font-family:inherit;font-size:15px;color:#6f6660;cursor:pointer}
+.modesw button.on{font-weight:700;color:#fff}
+.modesw button.on.worker{background:#2f6280}
+.modesw button.on.kanri{background:#c9646e}
+.testnote{font-size:13px;line-height:1.5;background:#fff3c4;color:#6b5300;border-radius:10px;padding:6px 10px;margin:0 0 10px}
+.mirucard.istest{background:#fffbe8 !important;border-style:dashed}
+.mtest{display:inline-block;font-size:12px;font-weight:700;background:#fff3c4;color:#6b5300;border-radius:6px;padding:1px 8px;margin-bottom:6px}
+.mtest.in{margin:0 6px 0 0}
 .htop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 2px 10px;min-height:44px}
 .btn.reload{min-height:40px;padding:4px 14px;font-size:15px;flex:0 0 auto}
 .fsel{display:flex;gap:8px}
@@ -350,7 +359,7 @@ details.howto li{margin:3px 0}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-y";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-z";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -624,14 +633,15 @@ function go(s){ screen = s; render(); window.scrollTo(0,0); }
 
 function render(){
   app.replaceChildren();
-  document.body.classList.toggle("wide", screen==="miru");
+  if (screen==="miru"){ screen = "home"; mode = "kanri"; }   // 前の管理者画面（?miru）は、アプリの「管理」モードにまとめた（2026-12-18-z）
+  document.body.classList.toggle("wide", screen==="home" && mode==="kanri");
   // 「試作版です」の表示はやめた（2026-12-18-r）。送り先がないMacの試しのときだけ、届かないことを知らせる
   if (screen!=="edit" && screen!=="miru" && !getEndpoint()) app.append(el("div",{class:"banner"}, "これは試作品です。名前・会社名はすべて架空です。送信しても会社には届きません。"));
   if (!storageOK) app.append(el("div",{class:"banner warn"},"このブラウザでは下書きを保存できません。プライベートモードやLINEの中のブラウザでは保存できないことがあります。SafariかChromeで開き直してください。"));
   if ((screen==="home" || screen==="miru" || screen==="owner" || screen==="leave") && (needPass || dailyLocked())) screen = "lock";
   // 会社につながっているのに、まだ会社の一覧を読めていないときは、見本（架空）の名前を出さずに「読みこみ中」を出す
   if ((screen==="home" || screen==="owner" || screen==="leave") && getEndpoint() && !masterInfo){ renderConnecting(); renderBar(); return; }
-  if (screen==="home" && storageOK && !getOwner()) screen = "owner";   // はじめての人には「このスマホはだれの？」を先に聞く
+  if (screen==="home" && mode!=="kanri" && storageOK && !getOwner()) screen = "owner";   // はじめての人には「このスマホはだれの？」を先に聞く
   if (screen==="owner") renderOwner();
   if (screen==="leave") renderLeave();   // 合言葉がちがうと言われたら、はじめの画面のかわりに合言葉の画面
   if (screen==="lock") renderLock();
@@ -760,7 +770,7 @@ async function sendLeave(){
   if (ep){
     try {
       const body = {kind:"leave", requestId:lv.requestId, date:lv.date, name:lv.name, type, note:lv.note.trim(),
-                    device: getOwner() ? getOwner()+"さんのスマホ" : "", pass:getPass()};
+                    device: getOwner() ? getOwner()+"さんのスマホ" : "", pass:getPass(), test: isAdmin()};
       const r = await fetchWithTimeout(ep, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify(body)}, 30000);
       const j = await r.json();
       if (j && j.needPass){ lockOut(); return fail("合言葉が変わったか、ちがうため送れませんでした。"); }
@@ -794,6 +804,11 @@ const NAV_ICONS = {
   plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   dog:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5h2"/><path d="M19 12c-.667 5.333-2.333 8-5 8h-4c-2.667 0-4.333-2.667-5-8"/><path d="M11 16c0 .667.333 1 1 1s1-.333 1-1h-2z"/><path d="M12 18v1"/><path d="M10 11v.01M14 11v.01"/><path d="M5 4l6 .97l-6.238 6.688a1.021 1.021 0 0 1-1.41.111a.953.953 0 0 1-.327-.954L5 4z"/><path d="M19 4l-6 .97l6.238 6.688c.358.408.989.458 1.41.111a.953.953 0 0 0 .327-.954L19 4z"/></svg>',
   pen:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4"/><path d="M13.5 6.5l4 4"/></svg>',
+  users:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.4c1.9.8 3 2.8 3 5.6"/></svg>',
+  building:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16"/><path d="M15 9h4a1 1 0 0 1 1 1v11M3 21h18M8 8h3M8 12h3M8 16h3"/></svg>',
+  yen:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 7l3.5 5 3.5-5M12 12v6M9 12.5h6M9 15.5h6"/></svg>',
+  list:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>',
+  shield:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>',
   file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/><path d="M9 13h6M9 17h6"/></svg>',
   gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4.3c.4-1.8 3-1.8 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 0 0 1 2.5c1.8.4 1.8 3 0 3.4a1.7 1.7 0 0 0-1 2.6c.9 1.5-.9 3.3-2.4 2.4a1.7 1.7 0 0 0-2.6 1c-.4 1.8-3 1.8-3.4 0a1.7 1.7 0 0 0-2.5-1c-1.6.9-3.3-.9-2.4-2.4a1.7 1.7 0 0 0-1.1-2.6c-1.8-.4-1.8-3 0-3.4a1.7 1.7 0 0 0 1.1-2.5c-.9-1.6.8-3.3 2.4-2.4 1 .6 2.3.1 2.5-1.1z"/><circle cx="12" cy="12" r="3"/></svg>',
   send:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14L21 3"/><path d="M21 3l-6.5 18a.55.55 0 0 1-1 0L10 14l-7-3.5a.55.55 0 0 1 0-1L21 3"/></svg>'};
@@ -828,6 +843,14 @@ function renderMySettings(){
     el("div",{style:"font-size:18px;margin-bottom:8px"}, el("b",{}, getOwner()), "さん"),
     el("button",{class:"btn wide",onclick:changeOwner},"持ち主を変える"),
     el("div",{class:"small",style:"margin-top:6px"},"変えるときは、合言葉を聞かれます。")));
+  app.append(isAdmin()
+    ? box("担当者用",
+        el("div",{class:"small",style:"margin-bottom:8px"},"このスマホは担当者用です。いちばん上の切りかえで「管理」にすると、日報のチェックやマスターの入力ができます。"),
+        el("button",{class:"btn wide",onclick:()=>{ mode="kanri"; go("home"); }},"管理にする"),
+        el("button",{class:"btn ghost wide",style:"margin-top:6px",onclick:leaveAdmin},"このスマホから「管理」を消す"))
+    : box("担当者の方へ",
+        el("div",{class:"small",style:"margin-bottom:8px"},"担当者の合言葉を入れると、いちばん上に「職人さんの画面｜管理」の切りかえが出ます。職人さんは使いません。"),
+        el("button",{class:"btn wide",onclick:enterAdmin},"担当者の合言葉を入れる")));
   app.append(box("使い方",
     el("details",{class:"howto"}, el("summary",{},"日報を書く"), el("ol",{},
       el("li",{},"下のメニューのまん中の「＋ 書く」（または日報・連絡の大きな丸）を押す"),
@@ -855,6 +878,38 @@ function colorPicker(noLabel){
 const KEY_OWNER = "nippo-test.owner.v1";   // このスマホの持ち主（はじめに1回だけえらぶ。えらび直しは担当者用リンクだけ）
 const getOwner = () => { try { return localStorage.getItem(KEY_OWNER) || ""; } catch(e){ return ""; } };
 const KEY_ENDPOINT = "nippo-test.endpoint.v1";   // 受け口URL（長いリンクで入れたもの）。なければ公開版は DEFAULT_ENDPOINT を使う
+// 担当者の合言葉（2026-12-18-z）。入れたスマホにだけ、下のメニューに「管理」が出る。日報を見る・マスターを直すときに一緒に送る
+const KEY_ADMIN = "nippo-test.admin.v1";
+const getAdmin = () => { try { return localStorage.getItem(KEY_ADMIN) || ""; } catch(e){ return ""; } };
+const isAdmin = () => !!getAdmin();
+// 画面のモード（2026-12-18-z）：worker＝職人さんの画面、kanri＝管理。担当者のスマホは管理から始まる
+let mode = isAdmin() ? "kanri" : "worker";
+const adminQ = () => "&admin=" + encodeURIComponent(getAdmin());
+// スプシから「担当者の合言葉がちがう」と言われたら：このスマホから消して、設定で入れ直してもらう
+function adminLost(){
+  try { localStorage.removeItem(KEY_ADMIN); } catch(e){}
+  alert("担当者の合言葉が変わったか、ちがっています。\n「設定」から担当者の合言葉を入れ直してください。");
+  mode = "worker"; tab = "settei"; go("home");
+}
+async function enterAdmin(){
+  const v = (prompt("担当者の合言葉を入れてください\n（みんなの合言葉とは別のものです）") || "").trim();
+  if (!v) return;
+  const ep = getEndpoint(); if (!ep){ alert("送り先が入っていないので、確かめられません。"); return; }
+  try {
+    const r = await fetchWithTimeout(ep, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify({action:"checkAdmin", pass:getPass(), admin:v})}, 30000);
+    const j = await r.json();
+    if (j && j.needPass){ lockOut(); go("lock"); return; }
+    if (j && j.ok === true){ try { localStorage.setItem(KEY_ADMIN, v); } catch(e){ alert("このブラウザでは覚えておけません。"); return; } mode = "kanri"; miruTab = "day"; go("home"); return; }
+    if (j && j.needAdmin){ alert("担当者の合言葉がちがいます。\nスプシの「マスター」のJ6に書いた言葉を入れてください。"); return; }
+    alert("スプシの受け口がまだ古い版のようです。会社のApps Scriptで貼り直し（新バージョンでデプロイ）をしてから、もう一度入れてください。");
+  } catch(e){ alert("つながりませんでした。電波のよい所でもう一度入れてください。"); }
+}
+function leaveAdmin(){
+  if (!confirm("このスマホから「管理」タブを消しますか？\n（もう一度出すには、担当者の合言葉を入れ直します）")) return;
+  try { localStorage.removeItem(KEY_ADMIN); } catch(e){}
+  try { sessionStorage.removeItem("nippo-test.miru"); } catch(e){}
+  mode = "worker"; tab = "settei"; go("home");
+}
 const isKanri = () => { try { return sessionStorage.getItem("nippo-test.kanri") === "1"; } catch(e){ return false; } };
 // 会社の受け口（スプシ）。ホーム画面に追加したアイコンはSafariと別の保存場所になり、送り先を忘れてデモ画面になるため、公開版には最初から入れておく。
 // 送るのも見るのも合言葉が要るので、アドレスが見えても日報は読めない・書けない。Macでの試作（127.0.0.1）では使わない＝会社のスプシに試しの日報が届かない
@@ -862,6 +917,7 @@ const DEFAULT_ENDPOINT = /\.github\.io$/.test(location.hostname) ? "https://scri
 const getEndpoint = () => { try { return localStorage.getItem(KEY_ENDPOINT) || DEFAULT_ENDPOINT; } catch(e){ return DEFAULT_ENDPOINT; } };
 
 function renderHome(){
+  if (mode==="kanri"){ renderKanri(); return; }
   openAct = null; notesOpen = false; justDone = "";   // 次に日報を開いたら、いちばん下の現場を開いた状態から
   drafts = freshDrafts();   // いつも保存されている最新の中身で一覧を出す
   // 画面の下に絵つきのタブ3つ（2026-12-18-o）：日報を書く／下書き／送信履歴
@@ -881,9 +937,14 @@ function renderHome(){
   // いちばん上：このスマホの持ち主（大きく）と、右上に「最新」ボタン
   // 絵だけのタブでも迷わないよう、上に今の画面の名前を大きく出す
   const TITLES = {nippo:"日報・連絡", draft:"下書き", rireki:"送信履歴", settei:"設定"};
+  if (isAdmin()){
+    app.append(modeSwitch());
+    app.append(el("div",{class:"testnote"},"職人さんと同じ画面です。ここから送った日報・休みの連絡は、スプシに「テスト」として入ります。"));
+  }
   app.append(el("div",{class:"htop"},
     el("h1",{class:"htitle"}, TITLES[tab]||"日報・連絡"),
     el("button",{type:"button",class:"btn reload",onclick:reloadLatest,"aria-label":"最新にする"},"↻ 最新")));
+  document.title = "業務日報";
   if (tab!=="nippo" && getOwner()) app.append(el("div",{class:"small",style:"margin:-6px 2px 12px"},"このスマホ：",
     el("b",{style:"font-size:1.3em;color:var(--ink)"}, getOwner()), "さん"));
   if (tab==="rireki"){ renderHistory(); app.append(verLine()); return; }
@@ -992,9 +1053,10 @@ async function loadReports(date){
   if (!ep){ miru.error = "このスマホ（パソコン）には送り先が入っていません。最初に、作業員さん用の長いリンクを1回開いてください。"; render(); return; }
   miru.loading = true; miru.error = ""; render();
   try {
-    const r = await fetchWithTimeout(ep + "?reports=1&date=" + encodeURIComponent(date||"") + "&pass=" + encodeURIComponent(getPass()), {method:"GET"}, 25000);
+    const r = await fetchWithTimeout(ep + "?reports=1&date=" + encodeURIComponent(date||"") + "&pass=" + encodeURIComponent(getPass()) + adminQ(), {method:"GET"}, 25000);
     const j = await r.json();
     if (j && j.needPass){ miru.loading = false; lockOut(); go("lock"); return; }
+    if (j && j.needAdmin){ miru.loading = false; adminLost(); return; }
     if (!j || j.ok !== true) throw new Error((j && j.error) || "返事の形がちがいます");
     miru = {date:j.date||"", dates:j.dates||[], reports:j.reports||[], leaves:j.leaves||[], loading:false, error:""};
   } catch(e){
@@ -1005,7 +1067,7 @@ async function loadReports(date){
 }
 let miruTab = "day";
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-let rng = {from:"", to:"", rows:null, mats:[], loading:false, error:"", q:"", person:""};
+let rng = {from:"", to:"", rows:null, mats:[], docs:null, loading:false, error:"", q:"", person:"", tate:""};
 const KEY_BREAK = "nippo-test.break.v1";   // 休憩を引く分（このスマホ・パソコンだけの設定。今は0＝引かない）
 const getBreak = () => { try { return Number(localStorage.getItem(KEY_BREAK)||0) || 0; } catch(e){ return 0; } };
 const toMin = (t) => { const m = String(t||"").match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1])*60+Number(m[2]) : null; };
@@ -1019,11 +1081,12 @@ async function loadRange(){
   if (!rng.from){ const t = new Date(); rng.from = ymd(new Date(t.getFullYear(), t.getMonth(), 1)); rng.to = ymd(t); }
   rng.loading = true; rng.error = ""; render();
   try {
-    const r = await fetchWithTimeout(ep + "?range=1&from=" + encodeURIComponent(rng.from) + "&to=" + encodeURIComponent(rng.to||"9999") + "&pass=" + encodeURIComponent(getPass()), {method:"GET"}, 30000);
+    const r = await fetchWithTimeout(ep + "?range=1&from=" + encodeURIComponent(rng.from) + "&to=" + encodeURIComponent(rng.to||"9999") + "&pass=" + encodeURIComponent(getPass()) + adminQ(), {method:"GET"}, 30000);
     const j = await r.json();
     if (j && j.needPass){ rng.loading = false; lockOut(); go("lock"); return; }
+    if (j && j.needAdmin){ rng.loading = false; adminLost(); return; }
     if (!j || j.ok !== true || !Array.isArray(j.rows)) throw new Error((j && j.error) || "返事の形がちがいます");
-    rng.rows = j.rows; rng.mats = j.mats || []; rng.loading = false;
+    rng.rows = j.rows; rng.mats = j.mats || []; rng.docs = Array.isArray(j.docs) ? j.docs : null; rng.loading = false;
   } catch(e){ rng.loading = false; rng.error = "読みこめませんでした。受け口が新しい版になっているか、電波を確かめてください。"; }
   render();
 }
@@ -1050,9 +1113,9 @@ function parseMatText(txt){
   });
 }
 function rangeLive(){
-  const rows = (rng.rows||[]).filter(r=>!isOldFix(r.fix));
+  const rows = (rng.rows||[]).filter(r=>!isOldFix(r.fix) && !r.test);   // 訂正ずみ・テストは数えない
   const haveMat = new Set(rng.mats.map(m=>m.req));
-  const mats = rng.mats.filter(m=>!isOldFix(m.fix));
+  const mats = rng.mats.filter(m=>!isOldFix(m.fix) && !m.test);
   const seen = new Set();
   rows.forEach(r=>{ const k = r.req+"|"+r.siteNo; if (haveMat.has(r.req) || seen.has(k)) return; seen.add(k);
     parseMatText(r.materials).forEach(m=>mats.push(Object.assign({date:r.date, site:r.site, contractor:r.contractor, req:r.req}, m))); });
@@ -1070,11 +1133,67 @@ function rangeState(){
   if (rng.error){ app.append(el("div",{class:"banner warn"}, rng.error), el("button",{class:"btn wide",onclick:loadRange},"もう一度読みこむ")); return false; }
   return true;
 }
+// ===== 管理モード（2026-12-18-z）：上で「職人さんの画面｜管理」を切りかえ、下のメニューは管理用の5つ =====
+function modeSwitch(){
+  const sw = (m, label) => el("button",{type:"button",class:(mode===m?"on "+m:""),onclick:()=>{ if (mode===m) return; mode = m; if (m==="worker") tab = "nippo"; go("home"); }}, label);
+  return el("div",{class:"modesw"}, sw("worker","職人さんの画面"), sw("kanri","管理"));
+}
+const KANRI_TABS = [["day","日報","clip"],["person","人ごと","users"],["site","現場","building"],["tate","立て替え","yen"],["set","マスター","list"]];
+function renderKanri(){
+  document.title = "業務日報 管理";
+  if (isAdmin()) app.append(modeSwitch());
+  const title = (KANRI_TABS.find(t=>t[0]===miruTab)||KANRI_TABS[0])[1];
+  app.append(el("div",{class:"htop"}, el("h1",{class:"htitle"}, isAdmin() ? title : "管理"),
+    el("button",{type:"button",class:"btn reload",onclick:reloadLatest,"aria-label":"最新にする"},"↻ 最新")));
+  if (!isAdmin()){
+    app.append(el("div",{class:"card"}, el("h2",{},"担当者の合言葉を入れてください"),
+      el("div",{class:"small",style:"margin-bottom:10px"},"「管理」は担当者さんだけが使えます。みんなの合言葉とは別の、担当者の合言葉を1回入れると、このスマホで管理ができるようになります。"),
+      el("button",{class:"btn main wide big",onclick:enterAdmin},"担当者の合言葉を入れる"),
+      el("button",{class:"btn ghost wide",style:"margin-top:8px",onclick:()=>{ mode="worker"; tab="nippo"; go("home"); }},"職人さんの画面にもどる")));
+    return;
+  }
+  const svgSpan = (icon) => { const sp = el("span",{class:"ni"}); sp.innerHTML = NAV_ICONS[icon]; return sp; };
+  app.append(el("nav",{class:"bnav"}, el("div",{class:"in"}, KANRI_TABS.map(([k,l,ic])=>
+    el("button",{type:"button",class:"nb"+(miruTab===k?" on":""),onclick:()=>{ miruTab = k; render(); window.scrollTo(0,0); }}, svgSpan(ic), el("span",{class:"nl"}, l))))));
+  if (miruTab==="person") return renderPerson();
+  if (miruTab==="site") return renderSiteSum();
+  if (miruTab==="tate") return renderTate();
+  if (miruTab==="set"){
+    renderSettings();
+    app.append(el("div",{class:"setbox",style:"margin-top:10px"}, el("h3",{},"このスマホ"),
+      el("div",{class:"small",style:"margin-bottom:6px"},"担当者の合言葉は、スプシの「マスター」のJ6で変えられます。"),
+      el("button",{class:"btn ghost wide",onclick:leaveAdmin},"このスマホから「管理」を消す")));
+    return;
+  }
+  renderDay();
+}
+// 立て替え：領収書・納品書シートのうち、支払い方法が「立て替え」の買い物を、人ごとにまとめる
+function renderTate(){
+  app.append(rangeBar());
+  if (!rangeState()) return;
+  if (!rng.docs){ app.append(el("div",{class:"card small"},"スプシの受け口を新しい版にすると、ここに立て替えの一覧が出ます。")); return; }
+  const list = rng.docs.filter(d=>d.type==="購入" && /立て替え|立替/.test(String(d.pay||"")) && !isOldFix(d.fix) && !d.test);
+  if (!list.length){ app.append(el("div",{class:"card small"},"この期間の立て替えはありません。")); return; }
+  const yen = (n) => Math.round(n).toLocaleString("ja-JP") + "円";
+  const by = {};
+  list.forEach(d=>{ const n = repName(d.rep)||"—"; const p = by[n] || (by[n] = {sum:0, list:[]}); const a = Number(String(d.amount).normalize("NFKC").replace(/[^\d.]/g,"")); if (isFinite(a)) p.sum += a; p.list.push(d); });
+  const total = Object.values(by).reduce((n,p)=>n+p.sum,0);
+  app.append(el("div",{class:"small",style:"margin:4px 2px 6px"}, `立て替え ${list.length}件・合計 ${yen(total)}`));
+  const tb = el("table",{class:"ktable"}, el("tr",{}, el("th",{},"名前"), el("th",{style:"text-align:right"},"件数"), el("th",{style:"text-align:right"},"合計")));
+  for (const n of Object.keys(by)){
+    const p = by[n], open = rng.tate === n;
+    tb.append(el("tr",{class:"click",onclick:()=>{ rng.tate = open ? "" : n; render(); }}, el("td",{}, (open?"▲ ":"▼ ")+n), el("td",{class:"n"}, `${p.list.length}件`), el("td",{class:"n"}, yen(p.sum))));
+    if (open) p.list.sort((a,b)=>a.date<b.date?-1:1).forEach(d=>tb.append(el("tr",{class:"sub"},
+      el("td",{}, `${fmtDate(d.date)}　${d.site||"—"}`, el("div",{class:"small"}, [d.store, d.item].filter(Boolean).join("・")||"—"),
+        (d.ids||[]).length ? el("div",{}, d.ids.map((id,k)=>el("button",{type:"button",class:"docbtn",onclick:(e)=>{ e.stopPropagation(); viewDocPhoto(id); }}, `📄 領収書${k+1}`))) : null),
+      el("td",{class:"n"}, ""), el("td",{class:"n"}, d.amount ? yen(Number(String(d.amount).normalize("NFKC").replace(/[^\d.]/g,""))||0) : "—"))));
+  }
+  app.append(tb);
+  app.append(el("div",{class:"small",style:"margin:6px 2px"},"名前を押すと、1件ずつの中身と領収書の写真が出ます。訂正ずみ・テストは数えません。"));
+}
 function renderMiru(){
   // 管理者画面：職人さんの画面（青）と見分けやすいよう、ローズ×グレージュ。日報アプリへ移るボタンは置かない
-  app.append(el("div",{class:"etitle kanri"}, el("b",{},"業務日報 管理者画面")));
-  document.title = "業務日報 管理者画面";
-  const T = [["day","日報"],["person","人ごと"],["site","現場"],["set","設定"]];
+  const T = [["day","日報"],["person","人ごと"],["site","現場"],["set","マスター"]];
   app.append(el("div",{class:"tabs mtabs"}, T.map(([k,l])=>el("button",{class:"tab"+(miruTab===k?" on":""),onclick:()=>{ miruTab = k; render(); window.scrollTo(0,0); }},l))));
   if (miruTab==="person") return renderPerson();
   if (miruTab==="site") return renderSiteSum();
@@ -1093,25 +1212,26 @@ function renderDay(){
   if (miru.loading){ app.append(el("div",{class:"card small"},"読みこんでいます…")); return; }
   if (miru.error){ app.append(el("div",{class:"banner warn"}, miru.error), el("button",{class:"btn wide",onclick:()=>loadReports(miru.date)},"もう一度読みこむ")); return; }
   const reps = miru.reports || [];
-  const live = reps.filter(r=>!isOldFix(r.fix));
+  const live = reps.filter(r=>!isOldFix(r.fix) && !r.test);   // テスト（担当者が試しに送ったもの）は数えない
   const leaves = miru.leaves || [];
   // お休み・遅刻などの連絡
   if (leaves.length) app.append(el("div",{class:"yasumi"}, el("b",{},`お休み・遅刻など ${leaves.length}件`),
-    leaves.map(l=>el("div",{}, el("span",{class:"ytype"}, l.type), ` ${l.name}さん`, l.note ? el("span",{class:"small"}, `（${l.note}）`) : null))));
+    leaves.map(l=>el("div",{}, l.test ? el("span",{class:"mtest in"},"テスト") : null, el("span",{class:"ytype"}, l.type), ` ${l.name}さん`, l.note ? el("span",{class:"small"}, `（${l.note}）`) : null))));
   // まだの人：マスターの作業者のうち、この日の日報（入力した人・作業者）にも、休みの連絡にも名前がない人
   if (WORKERS.length && WORKERS[0].id.startsWith("n:") && (reps.length || leaves.length)){
     const inRep = new Set();
     live.forEach(r=>{ inRep.add(repName(r.rep)); r.sites.forEach(x=>x.workers.forEach(w=>inRep.add(w.name))); });
-    const off = new Set(leaves.map(l=>l.name));
+    const off = new Set(leaves.filter(l=>!l.test).map(l=>l.name));
     const mada = WORKERS.map(w=>w.name).filter(n=>!inRep.has(n) && !off.has(n));
     app.append(el("div",{class:"mada"}, mada.length ? [`まだの人 ${mada.length}人`, el("div",{class:"pills"}, mada.map(n=>el("span",{},n)))] : "全員の名前か、休みの連絡があります"));
   }
   const people = live.reduce((n,r)=>n+r.sites.reduce((m,x)=>m+x.workers.length,0),0);
-  app.append(el("div",{class:"small",style:"margin:4px 2px"}, reps.length ? `日報 ${live.length}件・のべ ${people}人${reps.length>live.length?`（訂正ずみ ${reps.length-live.length}件をのぞく）`:""}` : "この日の日報はありません。"));
+  app.append(el("div",{class:"small",style:"margin:4px 2px"}, reps.length ? `日報 ${live.length}件・のべ ${people}人${(()=>{ const f = reps.filter(r=>isOldFix(r.fix)).length, t = reps.filter(r=>r.test && !isOldFix(r.fix)).length; const p = [f?`訂正ずみ ${f}件`:"", t?`テスト ${t}件`:""].filter(Boolean); return p.length ? `（${p.join("・")}をのぞく）` : ""; })()}` : "この日の日報はありません。"));
   const grid = el("div",{class:"kgrid"});
-  for (const r of [...live, ...reps.filter(r=>isOldFix(r.fix))]){
+  for (const r of [...live, ...reps.filter(r=>r.test && !isOldFix(r.fix)), ...reps.filter(r=>isOldFix(r.fix))]){
     const old = isOldFix(r.fix);
-    const card = el("div",{class:"mirucard"+(old?" fixed":""),style:"margin:0"},
+    const card = el("div",{class:"mirucard"+(old?" fixed":"")+(r.test?" istest":""),style:"margin:0"},
+      r.test ? el("div",{class:"mtest"},"テスト（担当者が試しに送ったもの。数えません）") : null,
       el("div",{class:"mtop"}, el("b",{}, `入力：${r.rep||"—"}`), el("span",{class:"small"}, `受付 ${r.receipt}　受信 ${String(r.receivedAt||"").slice(5,16)}`)),
       r.fix ? el("span",{class:"mfix "+(old?"old":"new")}, r.fix) : null);
     r.sites.forEach((x,i)=>{
@@ -1206,9 +1326,10 @@ function renderSiteSum(){
 let setMsg = {};   // 区画ごとの「保存しました」「失敗しました」
 async function adminPost(body){
   const ep = getEndpoint(); if (!ep) throw new Error("送り先が入っていません");
-  const r = await fetchWithTimeout(ep, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify(Object.assign({pass:getPass()}, body))}, 30000);
+  const r = await fetchWithTimeout(ep, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify(Object.assign({pass:getPass(), admin:getAdmin()}, body))}, 30000);
   const j = await r.json();
   if (j && j.needPass){ lockOut(); go("lock"); throw new Error("合言葉がちがいます"); }
+  if (j && j.needAdmin){ adminLost(); throw new Error("担当者の合言葉がちがいます"); }
   if (!j || j.ok !== true) throw new Error((j && j.error) || "返事の形がちがいます");
   return j;
 }
@@ -1842,7 +1963,7 @@ function openLightbox(src, msg){
 async function viewDocPhoto(id){
   const lb = openLightbox("", "読みこんでいます…");
   try {
-    const r = await fetchWithTimeout(getEndpoint() + "?photo=" + encodeURIComponent(id) + "&pass=" + encodeURIComponent(getPass()), {method:"GET"}, 30000);
+    const r = await fetchWithTimeout(getEndpoint() + "?photo=" + encodeURIComponent(id) + "&pass=" + encodeURIComponent(getPass()) + adminQ(), {method:"GET"}, 30000);
     const j = await r.json();
     if (!j || j.ok !== true || !j.data) throw new Error((j && j.error) || "");
     lb.firstChild.replaceWith(el("img",{src:"data:" + (j.mime || "image/jpeg") + ";base64," + j.data, alt:"写真"}));
@@ -2034,7 +2155,7 @@ function buildPayload(d){
       store:"", item:"", qty:"", unit:"", amount:"", pay:"", memo:(n.memo||"").trim(), photos:n.photos.length}));
   });
   return {requestId:d.requestId, date:d.date, rep:workerName(d.rep)+(d.proxy?"（代理）":""), docs, device:getOwner() ? getOwner()+"さんのスマホ" : "", notes:d.notes, rows, mats, pass:getPass(),
-          corrects:d.corrects||"", correctsReceipt:d.correctsReceipt||""};
+          corrects:d.corrects||"", correctsReceipt:d.correctsReceipt||"", test: isAdmin()};
 }
 
 let sending = false;
@@ -2133,7 +2254,7 @@ function renderBar(){
   if (/[?&]miru\b/.test(location.search) || location.hash === "#miru"){
     // 「#miru」はアドレスに残す：このページをホーム画面に追加すると、アイコンから管理者画面が開く
     try { sessionStorage.setItem("nippo-test.miru","1"); } catch(e){}
-    screen = "miru";
+    screen = "home"; mode = "kanri";
     return;
   }
   if (location.hash === "#kanri"){
