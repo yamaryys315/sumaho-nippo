@@ -197,6 +197,8 @@ body.wide .hsite{background:#faf6f4}
 body.wide .setbox .chips2 span{background:#efe7e2}
 body.wide .sitechips button{background:#fff;border-color:#e6ddd7;color:#3f3533}
 .etitle.kanri{background:#f3dcdc;margin-top:4px}
+.yasumi{background:#fbf1e6;border:1px solid #ecd3b8;border-radius:12px;padding:10px 12px;margin:8px 0;line-height:1.9}
+.yasumi .ytype{display:inline-block;background:#c98a4b;color:#fff;border-radius:999px;padding:0 9px;font-size:13px;margin-right:2px}
 .etitle.kanri b{color:#a3474f;font-size:22px}
 body.wide .mtabs{background:#ebe4df}
 body.wide .mtabs .tab{color:#857a74}
@@ -291,7 +293,9 @@ let MATERIALS = MAT_CATS.map(x=>x[1]);
 let FENCE_WORKS = ["取り付け","加工","柱たて"];
 // 規格の候補（スプシ「マスター」のD列）。空なら規格は手で書く
 let SPECS = [];
-let UNITS = ["","本","枚","個","m","㎡","袋","式"];   // 先頭の "" は「単位」（未選択）。スプシ「マスター」のE列で置きかわる
+let UNITS = ["","本","枚","個","m","㎡","袋","式"];
+// 休み・遅刻などの種類（スプシ「マスター」のH列で置きかわる。最後に必ず「その他」）
+let LEAVE_TYPES = ["1日休み","午前休み","午後休み","遅刻","早退"];   // 先頭の "" は「単位」（未選択）。スプシ「マスター」のE列で置きかわる
 
 const KEY_DRAFTS = "nippo-test.drafts.v1";
 const KEY_SENT = "nippo-test.sent.v1";
@@ -300,7 +304,7 @@ const KEY_MASTER = "nippo-test.master.v1";   // スプシ「マスター」表�
 // ---- スプシの「マスター」表で、選択肢を置きかえる ----
 // 名前で選ぶので、id は "n:名前"。表から消えた名前でも、下書きの中では名前のまま残る
 let masterInfo = null;   // {at, counts} 最後に読みこんだ時刻
-const DEFAULT_LISTS = {w: WORKERS, c: CONTRACTORS, m: MATERIALS, mc: MAT_CATS, fw: FENCE_WORKS, s: SPECS, u: UNITS};   // 架空の一覧（もとに戻す用）
+const DEFAULT_LISTS = {w: WORKERS, c: CONTRACTORS, m: MATERIALS, mc: MAT_CATS, fw: FENCE_WORKS, s: SPECS, u: UNITS, lt: LEAVE_TYPES};   // 架空の一覧（もとに戻す用）
 const KEY_PASS = "nippo-test.pass.v1";   // 合言葉（このスマホの中にだけ覚える。プログラムには書かない）
 const getPass = () => { try { return localStorage.getItem(KEY_PASS) || ""; } catch(e){ return ""; } };
 let needPass = false;    // スプシから「合言葉がちがう」と言われたら true → 合言葉の画面を出す
@@ -313,7 +317,7 @@ const dailyLocked = () => { try { return !!getPass() && localStorage.getItem(KEY
 function lockOut(){
   needPass = true;
   try { localStorage.removeItem(KEY_PASS); localStorage.removeItem(KEY_MASTER); } catch(e){}
-  WORKERS = DEFAULT_LISTS.w; CONTRACTORS = DEFAULT_LISTS.c; MATERIALS = DEFAULT_LISTS.m; UNITS = DEFAULT_LISTS.u; SPECS = DEFAULT_LISTS.s; MAT_CATS = DEFAULT_LISTS.mc; FENCE_WORKS = DEFAULT_LISTS.fw; masterInfo = null;
+  WORKERS = DEFAULT_LISTS.w; CONTRACTORS = DEFAULT_LISTS.c; MATERIALS = DEFAULT_LISTS.m; UNITS = DEFAULT_LISTS.u; SPECS = DEFAULT_LISTS.s; MAT_CATS = DEFAULT_LISTS.mc; FENCE_WORKS = DEFAULT_LISTS.fw; LEAVE_TYPES = DEFAULT_LISTS.lt; masterInfo = null;
 }
 function applyMaster(m){
   if (!m) return;
@@ -329,6 +333,8 @@ function applyMaster(m){
   if (fw.length) FENCE_WORKS = fw;
   if (un.length) UNITS = ["", ...un];
   SPECS = sp;   // 空なら手で書く形にもどる
+  const lt = clean(m.leaveTypes).filter(x=>!/^その他/.test(x));
+  if (lt.length) LEAVE_TYPES = lt;
 }
 (function(){
   try { const s = JSON.parse(localStorage.getItem(KEY_MASTER)||"null"); if (s && s.master){ applyMaster(s.master); masterInfo = s; } } catch(e){}
@@ -523,9 +529,10 @@ function render(){
   document.body.classList.toggle("wide", screen==="miru");
   if (screen!=="edit" && screen!=="miru") app.append(el("div",{class:"banner"}, getEndpoint() ? "試作版です。送った日報は、スプレッドシートに届きます。" : "これは試作品です。名前・会社名はすべて架空です。送信しても会社には届きません。"));
   if (!storageOK) app.append(el("div",{class:"banner warn"},"このブラウザでは下書きを保存できません。プライベートモードやLINEの中のブラウザでは保存できないことがあります。SafariかChromeで開き直してください。"));
-  if ((screen==="home" || screen==="miru" || screen==="owner") && (needPass || dailyLocked())) screen = "lock";
+  if ((screen==="home" || screen==="miru" || screen==="owner" || screen==="leave") && (needPass || dailyLocked())) screen = "lock";
   if (screen==="home" && storageOK && !getOwner()) screen = "owner";   // はじめての人には「このスマホはだれの？」を先に聞く
-  if (screen==="owner") renderOwner();   // 合言葉がちがうと言われたら、はじめの画面のかわりに合言葉の画面
+  if (screen==="owner") renderOwner();
+  if (screen==="leave") renderLeave();   // 合言葉がちがうと言われたら、はじめの画面のかわりに合言葉の画面
   if (screen==="lock") renderLock();
   if (screen==="home") renderHome();
   if (screen==="edit") renderEdit();
@@ -573,6 +580,79 @@ function renderOwner(){
     el("div",{class:"small",style:"margin-top:8px"},"日報を書く人は、今までどおり毎回えらべます（代表の人がまとめて書く日もOK）。")));
 }
 
+// ---- 休み・遅刻の連絡 ----
+const KEY_LEAVES = "nippo-test.leaves.v1";   // 送った休みの連絡（このスマホの中だけ）
+let lv = null;            // 書いている連絡 {requestId, date, name, type, other, note}
+let leaveSending = false;
+function renderLeave(){
+  if (!lv){
+    const own = WORKERS.find(w=>w.name===getOwner());
+    lv = {requestId:uid("lv"), date:todayJST(), name: own ? own.name : "", type:"", other:"", note:""};
+  }
+  const names = WORKERS.map(w=>w.name);
+  const nameSel = el("select",{onchange:(e)=>{ lv.name = e.target.value; }}, el("option",{value:""},"えらぶ"),
+    names.map(n=>el("option",{value:n},n)), (lv.name && !names.includes(lv.name)) ? el("option",{value:lv.name},lv.name) : null);
+  nameSel.value = lv.name;
+  const dateIn = el("input",{type:"date",value:lv.date,onchange:(e)=>{ lv.date = e.target.value; }});
+  const types = [...LEAVE_TYPES, "その他"];
+  const typeBtns = el("div",{class:"chips"}, types.map(t=>el("button",{type:"button",class:"chip"+(lv.type===t?" on":""),onclick:()=>{ lv.type = t; render(); }}, t)));
+  const otherIn = lv.type==="その他" ? el("input",{type:"text",placeholder:"どんな連絡か（例：通院で10時から）",value:lv.other,oninput:(e)=>{ lv.other = e.target.value; }}) : null;
+  const noteIn = el("textarea",{rows:"3",placeholder:"理由やひとこと（書かなくても送れます）",oninput:(e)=>{ lv.note = e.target.value; }}, lv.note);
+  const sendBtn = el("button",{class:"btn main wide big",disabled:leaveSending,onclick:sendLeave}, leaveSending ? "送っています…" : "会社に送る");
+  app.append(el("div",{class:"card"},
+    el("h2",{},"休み・遅刻の連絡"),
+    el("div",{class:"small",style:"margin-bottom:8px"},"送ると、会社にメールが届き、スプレッドシートの「休み」にも残ります。前もっての連絡もできます。"),
+    el("div",{class:"lab"},"だれの連絡？"), nameSel,
+    el("div",{class:"lab sec"},"日付"), dateIn,
+    el("div",{class:"lab sec"},"種類"), typeBtns, otherIn,
+    el("div",{class:"lab sec"},"ひとこと"), noteIn,
+    el("div",{style:"margin-top:12px"}, sendBtn),
+    el("button",{class:"btn ghost wide",style:"margin-top:8px",disabled:leaveSending,onclick:()=>{ lv = null; go("home"); }},"やめて もどる")));
+}
+async function sendLeave(){
+  if (leaveSending) return;
+  const errs = [];
+  if (!lv.name) errs.push("だれの連絡かを えらんでください");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(lv.date||"")) errs.push("日付を入れてください");
+  if (!lv.type) errs.push("種類を えらんでください");
+  if (lv.type==="その他" && !lv.other.trim()) errs.push("「その他」のときは、どんな連絡かを書いてください");
+  if (errs.length){ alert(errs.join("\n")); return; }
+  const type = lv.type==="その他" ? "その他：" + lv.other.trim() : lv.type;
+  if (!confirm(`${lv.name}さん　${fmtDate(lv.date)}\n「${type}」\n\nこの内容で会社に送りますか？`)) return;
+  const ep = getEndpoint();
+  leaveSending = true; render();
+  const fail = (msg) => { leaveSending = false; render(); alert(msg + "\n書いた内容はこの画面に残っています。電波のよい所でもう一度「会社に送る」を押してください。"); };
+  let receipt, mail = "none", toSheet = false;
+  if (ep){
+    try {
+      const body = {kind:"leave", requestId:lv.requestId, date:lv.date, name:lv.name, type, note:lv.note.trim(),
+                    device: getOwner() ? getOwner()+"さんのスマホ" : "", pass:getPass()};
+      const r = await fetchWithTimeout(ep, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify(body)}, 30000);
+      const j = await r.json();
+      if (j && j.needPass){ lockOut(); return fail("合言葉が変わったか、ちがうため送れませんでした。"); }
+      if (!j || j.ok !== true || !j.receipt) return fail("送れませんでした（受け口の返事：" + ((j && j.error) || "不明") + "）。");
+      receipt = j.receipt; mail = j.mail || "none"; toSheet = true;
+    } catch(e){ return fail("送れませんでした（" + (e.name==="AbortError" ? "時間切れ" : "通信エラー") + "）。"); }
+  } else {
+    await new Promise(r=>setTimeout(r, 700));   // 模擬（Macの試作）
+    receipt = "TEST-" + Math.random().toString(36).slice(2,8).toUpperCase();
+  }
+  const all = loadAll(KEY_LEAVES);
+  all[lv.requestId] = {receipt, date:lv.date, name:lv.name, type, note:lv.note.trim(), at:Date.now(), toSheet, mail};
+  saveAll(KEY_LEAVES, all);
+  leaveSending = false; lv = null; screen = "done";
+  const mailMsg = !toSheet ? "（試作なので、メールは送っていません）" : mail==="sent" ? "会社にメールも送りました。" :
+    mail==="failed" ? "⚠ メールは送れませんでした。急ぎのときは電話で知らせてください。" : "⚠ メールの送り先がまだ決まっていないので、メールは送っていません。急ぎのときは電話で知らせてください。";
+  app.replaceChildren(
+    el("div",{class:"card",style:"text-align:center"},
+      el("h1",{}, toSheet ? "会社に届きました" : "送信できました（模擬）"),
+      el("div",{class:"small",style:"margin-bottom:6px"}, mailMsg),
+      el("div",{class:"small"},"受付番号"), el("div",{class:"receipt"}, receipt),
+      el("div",{class:"small"},"「履歴」タブで見られます。")),
+    el("button",{class:"btn main wide",onclick:()=>{tab="nippo"; go("home");}},"はじめの画面へ"));
+  renderBar();
+}
+
 // ---- ホーム：タブ（業務日報／履歴） ----
 let tab = "nippo";
 const KEY_OWNER = "nippo-test.owner.v1";   // このスマホの持ち主（はじめに1回だけえらぶ。えらび直しは担当者用リンクだけ）
@@ -595,6 +675,7 @@ function renderHome(){
 
   // いちばん上：新しい日報
   app.append(el("button",{class:"btn main wide big",onclick:()=>{cur=newDraft(); persist(); go("edit");}},"＋ 新しい日報を書く"));
+  app.append(el("button",{class:"btn wide",style:"margin-top:8px",onclick:()=>{ lv = null; go("leave"); }},"休み・遅刻の連絡"));
 
   // その下：下書き
   const list = Object.values(drafts).sort((a,b)=> (b.updatedAt||b.createdAt)-(a.updatedAt||a.createdAt));
@@ -691,7 +772,7 @@ async function loadReports(date){
     const j = await r.json();
     if (j && j.needPass){ miru.loading = false; lockOut(); go("lock"); return; }
     if (!j || j.ok !== true) throw new Error((j && j.error) || "返事の形がちがいます");
-    miru = {date:j.date||"", dates:j.dates||[], reports:j.reports||[], loading:false, error:""};
+    miru = {date:j.date||"", dates:j.dates||[], reports:j.reports||[], leaves:j.leaves||[], loading:false, error:""};
   } catch(e){
     miru.loading = false;
     miru.error = /reports|返事の形/.test(String(e.message)) || !miru.reports ? "読みこめませんでした。受け口が新しい版になっているか、電波がよいかを確かめてください。" : "読みこめませんでした（電波を確かめてください）。";
@@ -778,12 +859,17 @@ function renderDay(){
   if (miru.error){ app.append(el("div",{class:"banner warn"}, miru.error), el("button",{class:"btn wide",onclick:()=>loadReports(miru.date)},"もう一度読みこむ")); return; }
   const reps = miru.reports || [];
   const live = reps.filter(r=>!isOldFix(r.fix));
-  // まだの人：マスターの作業者のうち、この日の日報（入力した人・作業者）に名前がない人
-  if (WORKERS.length && WORKERS[0].id.startsWith("n:") && reps.length){
+  const leaves = miru.leaves || [];
+  // お休み・遅刻などの連絡
+  if (leaves.length) app.append(el("div",{class:"yasumi"}, el("b",{},`お休み・遅刻など ${leaves.length}件`),
+    leaves.map(l=>el("div",{}, el("span",{class:"ytype"}, l.type), ` ${l.name}さん`, l.note ? el("span",{class:"small"}, `（${l.note}）`) : null))));
+  // まだの人：マスターの作業者のうち、この日の日報（入力した人・作業者）にも、休みの連絡にも名前がない人
+  if (WORKERS.length && WORKERS[0].id.startsWith("n:") && (reps.length || leaves.length)){
     const inRep = new Set();
     live.forEach(r=>{ inRep.add(repName(r.rep)); r.sites.forEach(x=>x.workers.forEach(w=>inRep.add(w.name))); });
-    const mada = WORKERS.map(w=>w.name).filter(n=>!inRep.has(n));
-    app.append(el("div",{class:"mada"}, mada.length ? [`まだの人 ${mada.length}人（休みの人も出ます）`, el("div",{class:"pills"}, mada.map(n=>el("span",{},n)))] : "全員の名前があります"));
+    const off = new Set(leaves.map(l=>l.name));
+    const mada = WORKERS.map(w=>w.name).filter(n=>!inRep.has(n) && !off.has(n));
+    app.append(el("div",{class:"mada"}, mada.length ? [`まだの人 ${mada.length}人`, el("div",{class:"pills"}, mada.map(n=>el("span",{},n)))] : "全員の名前か、休みの連絡があります"));
   }
   const people = live.reduce((n,r)=>n+r.sites.reduce((m,x)=>m+x.workers.length,0),0);
   app.append(el("div",{class:"small",style:"margin:4px 2px"}, reps.length ? `日報 ${live.length}件・のべ ${people}人${reps.length>live.length?`（訂正ずみ ${reps.length-live.length}件をのぞく）`:""}` : "この日の日報はありません。"));
@@ -920,7 +1006,21 @@ function renderSettings(){
     matBox(),
     listBox("specs","規格"),
     listBox("units","単位"),
-    listBox("fenceWorks","フェンスの作業","分類に「フェンス」が入る材料で、ボタンで出ます")));
+    listBox("fenceWorks","フェンスの作業","分類に「フェンス」が入る材料で、ボタンで出ます"),
+    listBox("leaveTypes","休みの種類","休み・遅刻の連絡で、ボタンで出ます。最後に「その他」は自動で出ます")));
+  // 休みの連絡のメール
+  const mi = el("input",{type:"text",placeholder:"例：info@example.co.jp",value:(masterInfo.master.leaveMail||""),autocomplete:"off"});
+  app.append(el("div",{class:"setbox",style:"margin-top:10px"}, el("h3",{},"休みの連絡を送るメール"),
+    el("div",{class:"small",style:"margin-bottom:6px"},"休み・遅刻の連絡が来たら、ここにメールが届きます。いくつか書くときは「,」で区切ります。スプシの「マスター」J4と同じです。"),
+    el("div",{class:"addrow"}, mi, el("button",{class:"btn",onclick:async()=>{
+      const v = mi.value.trim();
+      if (!confirm(v ? `休みの連絡を「${v}」に送るようにしますか？` : "メールの送り先を空にしますか？\n（休みの連絡は、スプシに残るだけになります）")) return;
+      setMsg.mail = {t:"保存しています…"}; render();
+      try { const j = await adminPost({action:"setMail", mail:v}); keepMaster(j.master); setMsg.mail = {t:"スプレッドシートに保存しました", ok:true}; }
+      catch(e){ setMsg.mail = {t:"保存できませんでした。前のままです。（"+e.message+"）"}; }
+      render();
+    }},"保存")),
+    setMsg.mail ? el("div",{class:"small",style:"margin-top:6px;color:"+(setMsg.mail.ok?"#2e7d5b":"var(--warn)")}, setMsg.mail.t) : null));
   // 合言葉
   const pi = el("input",{type:"text",placeholder:"新しい合言葉",autocomplete:"off"});
   const passBox = el("div",{class:"setbox",style:"margin-top:10px"}, el("h3",{},"合言葉"),
@@ -944,6 +1044,13 @@ function renderSettings(){
 }
 
 function renderHistory(){
+  const leaves = Object.values(loadAll(KEY_LEAVES)).sort((a,b)=>b.at-a.at);
+  if (leaves.length){
+    app.append(el("div",{class:"card"}, el("h2",{},`休み・遅刻の連絡（${leaves.length}件）`),
+      leaves.slice(0,30).map(l=>el("div",{class:"sub"}, el("b",{}, `${fmtDate(l.date)}　${l.type}`),
+        el("div",{class:"small"}, `${l.name}さん${l.note ? "　"+l.note : ""}`),
+        el("div",{class:"small"}, `受付番号 ${l.receipt}　${!l.toSheet ? "模擬送信" : l.mail==="sent" ? "会社に届いた・メール送った" : "会社に届いた（メールは送れていない）"}`)))));
+  }
   const sent = loadAll(KEY_SENT);
   const sl = Object.values(sent).sort((a,b)=>b.at-a.at);
   const c = el("div",{class:"card"}, el("h2",{},`送った日報（${sl.length}件）`),
@@ -1562,10 +1669,10 @@ loadMaster(false);   // 開くたびにマスター表を読みにいく（失�
 // ===== 自動で最新にする =====
 // ホーム画面に追加したアイコンは、前の版を覚えていて古い画面を出すことがある。
 // 開いたとき・アプリに戻ったときに、公開中の版の番号をこっそり確かめ、ちがえば読みこみ直す（入力中は待つ）
-const APP_VERSION = "2026-12-18-a";
+const APP_VERSION = "2026-12-18-b";
 async function checkUpdate(){
   if (!/\.github\.io$/.test(location.hostname)) return;   // Macの試作では動かさない
-  if (screen === "edit" || screen === "confirm" || sending) return;   // 書いている途中・送る途中は読みこみ直さない
+  if (screen === "edit" || screen === "confirm" || screen === "leave" || sending || leaveSending) return;   // 書いている途中・送る途中は読みこみ直さない
   try {
     const r = await fetch(location.pathname + "?vcheck=" + Date.now(), {cache:"no-store"});
     const m = (await r.text()).match(/APP_VERSION = "([^"]+)"/);
