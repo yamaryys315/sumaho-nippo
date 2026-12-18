@@ -284,7 +284,7 @@ details.hrow summary b{flex:0 0 auto}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-g";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-h";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -602,13 +602,16 @@ function changeOwner(){
     if (v === null) return;
     if (v.trim() !== saved){ alert("合言葉がちがいます。選び直しはしませんでした。"); return; }
   }
-  try { localStorage.removeItem(KEY_OWNER); } catch(e){}
+  ownerPrev = getOwner();   // 選ばずにもどったら、前の持ち主のまま
   go("owner");
 }
+let ownerPrev = "";
 
 // ---- このスマホの持ち主をえらぶ（はじめに1回だけ） ----
 function renderOwner(){
   const sel = el("select",{}, el("option",{value:""},"えらぶ"), WORKERS.map(w=>el("option",{value:w.name},w.name)));
+  const back = () => { ownerPrev = ""; go("home"); };
+  if (ownerPrev) app.append(el("div",{class:"etop"}, el("button",{class:"btn ghost",onclick:back},"← もどる")));
   app.append(el("div",{class:"card"},
     el("h2",{},"このスマホはだれのですか？"),
     el("div",{class:"small",style:"margin-bottom:8px"},"はじめの1回だけ聞きます。送った日報に「〇〇さんのスマホ」と入ります。まちがえたら、ホームの右上の「変える」から選び直せます。"),
@@ -617,9 +620,10 @@ function renderOwner(){
       const v = sel.value; if (!v){ alert("名前をえらんでください"); return; }
       if (!confirm(`「${v}さんのスマホ」にします。いいですか？\n\nまちがえたときは、ホームの右上の「変える」から、合言葉を入れて選び直せます。`)) return;
       try { localStorage.setItem(KEY_OWNER, v); } catch(e){ alert("このブラウザでは覚えておけません。SafariかChromeで開いてください。"); return; }
-      go("home");
+      ownerPrev = ""; go("home");
     }},"これで決める")),
     el("div",{class:"small",style:"margin-top:8px"},"日報を書く人は、今までどおり毎回えらべます（代表の人がまとめて書く日もOK）。"),
+    ownerPrev ? el("button",{class:"btn wide",style:"margin-top:8px",onclick:back},`やめて もどる（${ownerPrev}さんのまま）`) : null,
     el("button",{class:"btn ghost wide",style:"margin-top:8px",onclick:async(e)=>{
       e.target.disabled = true; e.target.textContent = "読みこんでいます…";
       const ok = await loadMaster(false);
@@ -647,6 +651,7 @@ function renderLeave(){
   const otherIn = lv.type==="その他" ? el("input",{type:"text",placeholder:"どんな連絡か（例：通院で10時から）",value:lv.other,oninput:(e)=>{ lv.other = e.target.value; }}) : null;
   const noteIn = el("textarea",{rows:"3",placeholder:"理由やひとこと（書かなくても送れます）",oninput:(e)=>{ lv.note = e.target.value; }}, lv.note);
   const sendBtn = el("button",{class:"btn main wide big",disabled:leaveSending,onclick:sendLeave}, leaveSending ? "送っています…" : "会社に送る");
+  app.append(el("div",{class:"etop"}, el("button",{class:"btn ghost",disabled:leaveSending,onclick:()=>{ lv = null; go("home"); }},"← もどる")));
   app.append(el("div",{class:"card"},
     el("h2",{},"休み・遅刻の連絡"),
     el("div",{class:"small",style:"margin-bottom:8px"},"送ると、会社にメールが届き、スプレッドシートの「休み」にも残ります。前もっての連絡もできます。"),
@@ -728,7 +733,8 @@ function renderHome(){
   app.append(el("div",{class:"tabs"},
     el("button",{class:"tab"+(tab==="nippo"?" on":""),onclick:()=>{tab="nippo"; render();}},"業務日報"),
     el("button",{class:"tab"+(tab==="rireki"?" on":""),onclick:()=>{tab="rireki"; render();}},"履歴")));
-  if (getOwner()) app.append(el("div",{class:"small",style:"text-align:right;margin:-4px 4px 8px"},`このスマホ：${getOwner()}さん　`,
+  if (getOwner()) app.append(el("div",{class:"small",style:"text-align:right;margin:-4px 4px 8px"},"このスマホ：",
+    el("b",{style:"font-size:1.4em;color:var(--ink)"}, getOwner()), "さん　",   // 自分の名前を大きく（自分が書いているとわかるように）
     el("a",{href:"#",onclick:(e)=>{ e.preventDefault(); changeOwner(); }},"変える")));
   if (tab==="rireki"){ renderHistory(); app.append(verLine()); return; }
 
@@ -786,7 +792,7 @@ function renderHome(){
     el("div",{class:"small"}, getOwner() ? `いま：${getOwner()}さんのスマホ` : "まだえらんでいません"),
     el("button",{class:"btn",style:"margin-top:6px",onclick:()=>{
       if (!confirm("このスマホの持ち主を、えらび直しますか？")) return;
-      try { localStorage.removeItem(KEY_OWNER); } catch(e){} go("owner");
+      ownerPrev = getOwner(); go("owner");
     }},"持ち主をえらび直す"),
     el("label",{class:"check",style:"margin-top:6px"}, el("input",{type:"checkbox",checked:simulateFail,onchange:(e)=>{simulateFail=e.target.checked;}}),"送信を「失敗」にしてためす"),
     el("div",{class:"small"},"失敗したときに下書きが消えないかを確かめるためのスイッチです。"));
