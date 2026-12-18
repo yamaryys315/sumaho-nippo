@@ -270,7 +270,7 @@ details.hrow summary b{flex:0 0 auto}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-c";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-d";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -592,7 +592,13 @@ function renderOwner(){
       try { localStorage.setItem(KEY_OWNER, v); } catch(e){ alert("このブラウザでは覚えておけません。SafariかChromeで開いてください。"); return; }
       go("home");
     }},"これで決める")),
-    el("div",{class:"small",style:"margin-top:8px"},"日報を書く人は、今までどおり毎回えらべます（代表の人がまとめて書く日もOK）。")));
+    el("div",{class:"small",style:"margin-top:8px"},"日報を書く人は、今までどおり毎回えらべます（代表の人がまとめて書く日もOK）。"),
+    el("button",{class:"btn ghost wide",style:"margin-top:8px",onclick:async(e)=>{
+      e.target.disabled = true; e.target.textContent = "読みこんでいます…";
+      const ok = await loadMaster(false);
+      if (ok !== true) alert("読みこめませんでした。電波のよい所で、もう一度押してください。");
+      render();
+    }},"自分の名前がないとき：一覧を読みこみ直す")));
 }
 
 // ---- 休み・遅刻の連絡 ----
@@ -1702,7 +1708,11 @@ async function checkUpdate(){
   } catch(e){}
 }
 checkUpdate();
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  checkUpdate();
+  if (screen === "home" || screen === "owner") loadMaster(false);   // ほかのアプリから戻ったときも、会社の一覧を読み直す（マスターを変えたらすぐ出るように）
+});
 window.addEventListener("pageshow", (e) => { if (e.persisted) checkUpdate(); });   // ホームのアイコンが前の画面をそのまま出したときも確かめる
 // 画面のいちばん下に、いまの版を小さく出す（古い画面かどうかを見分ける目印）
 function verLine(){
