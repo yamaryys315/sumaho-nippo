@@ -304,7 +304,7 @@ details.hrow summary b{flex:0 0 auto}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-k";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_VERSION = "2026-12-18-l";   // 公開するたびに上げる（自動で最新にする目印）
 let WORKERS = [
   {id:"w1", name:"作業者A（架空）"},
   {id:"w2", name:"作業者B（架空）"},
@@ -505,14 +505,14 @@ const fmtTime = (ts) => {
 const workerName = (id) => (WORKERS.find(w=>w.id===id)||{name: String(id||"").startsWith("n:") ? id.slice(2) : "?"}).name;
 const contractorName = (id, fallback) => (CONTRACTORS.find(x=>x.id===id)||{name: String(id||"").startsWith("n:") ? id.slice(2) : fallback}).name;
 
-// いつものメンバー＝マスター表のA2〜A6（上から5人）。新しい現場では最初から印をつけておく（入力する人はのぞく）
+// いつものメンバー＝マスター表のA2〜A6（上から5人）。名前の並びで先に出すだけ（2026-12-18-l：最初からの✓はやめた）
 const REGULAR_N = 5;
 const regularIds = () => WORKERS.slice(0, REGULAR_N).map(w=>w.id);
 // このスマホの持ち主（はじめに1回えらんだ人）の id。入力する人の最初の値にする
 const ownerId = () => { const o = getOwner(); if (!o) return ""; const w = WORKERS.find(x=>x.name===o); return w ? w.id : "n:"+o; };
 function newActivity(rep){
   return {id:uid("a"), kind:"現場作業", contractor:"", contractorOther:"", site:"", content:"",
-          workers:regularIds().filter(id=>id!==rep), start:"", end:"", endNextDay:false, diffTime:false, overrides:{}, materials:[], photos:[], tasks:[], taskOther:"",
+          workers:[], start:"", end:"", endNextDay:false, diffTime:false, overrides:{}, materials:[], photos:[], tasks:[], taskOther:"",
           buys:[], dns:[]};
 }
 function newDraft(){
@@ -1265,7 +1265,6 @@ function renderEdit(){
   const d = cur;
   if (openAct === null || (openAct !== "" && !d.activities.some(a=>a.id===openAct))) openAct = d.activities.length ? d.activities[d.activities.length-1].id : "";
   const repSel = el("select",{onchange:(e)=>{const old = d.rep; d.rep=e.target.value;
-    if (old && !d.proxy && regularIds().includes(old)) d.activities.forEach(a=>{ if (!a.workers.includes(old)) a.workers.push(old); });
     // 入力する人は「いっしょに作業した人」に出さないので、えらんであったら外す
     d.activities.forEach(a=>{ if (a.workers.includes(d.rep)){ a.workers=a.workers.filter(x=>x!==d.rep); delete a.overrides[d.rep]; } });
     schedule(); render();}},
