@@ -367,8 +367,8 @@ details.howto li{margin:3px 0}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-z9";   // 公開するたびに上げる（自動で最新にする目印）
-const APP_UPDATED = "2026-12-18 16:09";   // この版を公開した日時（印に出す）
+const APP_VERSION = "2026-12-18-z10";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_UPDATED = "2026-12-18 16:10";   // この版を公開した日時（印に出す）
 let verState = "";
 let verCheckedAt = null;   // 最新かどうかを最後に確かめた時刻   // 画面の上の印（最新です／新しい版があります）。最初の表示より前に用意しておく
 let WORKERS = [
@@ -1828,8 +1828,9 @@ function activityCard(a, i){
         placeholder:"単位を書く（例：ケース）",oninput:(e)=>{mt.unitOther=e.target.value; schedule();}}) : null,
       (specsFor(mt).length && isOtherMat(mt.spec)) ? el("input",{type:"text",style:"margin-top:6px","data-so":mt.id,value:mt.specOther||"",
         placeholder:"規格を書く（例：H1200）",oninput:(e)=>{mt.specOther=e.target.value; schedule();}}) : null,
-      worksFor(mt).length ? el("div",{style:"margin-top:8px"},
-        el("div",{class:"small"},"何をした（いくつでも）"),
+      // 「何をした」はどの材料でも出す（フェンスと同じ形。2026-12-18-z10）
+      el("div",{class:"small",style:"margin-top:8px"}, worksFor(mt).length ? "何をした（いくつでも）" : "何をした"),
+      worksFor(mt).length ? el("div",{},
         el("div",{class:"chips small5"}, worksFor(mt).map(w =>
           el("button",{type:"button",class:"chip"+((mt.works||[]).includes(w)?" on":""),onclick:()=>{
             const cur = mt.works||[], list = worksFor(mt);
@@ -1837,9 +1838,9 @@ function activityCard(a, i){
             schedule(); render();
             if (isBlockCat(mt) && w==="その他" && mt.works.includes(w)){ const f=document.querySelector(`[data-wo="${mt.id}"]`); if (f) f.focus(); }
           }}, w)))) : null,
-      (!isBlockCat(mt) || (mt.works||[]).includes("その他")) ? el("input",{type:"text",style:"margin-top:6px","data-wo":mt.id,
-        placeholder:isBlockCat(mt)?"その他にしたことを書く":isFenceCat(mt.cat)?"ほかにしたこと（自由に）":"何をした（例：据え付け）",value:mt.work||"",
-        oninput:(e)=>{mt.work=e.target.value; schedule();}}) : null
+      el("input",{type:"text",style:"margin-top:6px","data-wo":mt.id,
+        placeholder:worksFor(mt).length?"ほかにしたこと（自由に）":"何をした（例：据え付け）",value:mt.work||"",
+        oninput:(e)=>{mt.work=e.target.value; schedule();}})
     ));
   });
   if (a.materials.length) c.append(el("button",{class:"btn wide",style:"min-height:42px;margin-top:4px",onclick:()=>{a.materials.push(newMat()); persist(); render();}},"＋ 材料を追加"));
