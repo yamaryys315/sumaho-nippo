@@ -352,6 +352,48 @@ details.howto li{margin:3px 0}
 .ph img{cursor:zoom-in}
 .docbtn{display:inline-flex;align-items:center;margin:3px 6px 3px 0;padding:6px 12px;border-radius:16px;border:1px solid var(--line);background:#fff;font-size:15px;cursor:pointer;font-family:inherit;color:var(--ink)}
 .upbox{background:#eef6ff;border:1px solid #bcd6f0;border-radius:10px;padding:10px;margin:8px 0;font-size:15px}
+/* B4の週間表（管理画面だけ）。画面では縮めて見せ、印刷ではB4横いっぱいに出す */
+.wkov{position:fixed;inset:0;background:#e9e6e1;z-index:900;overflow:auto;-webkit-overflow-scrolling:touch}
+.wkbar{position:sticky;top:0;left:0;z-index:2;background:#fff;border-bottom:1px solid var(--line);padding:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center}
+.wkbar .btn{min-height:44px;margin:0}
+.wkbar input{width:5.5em;min-height:44px;font-size:16px;text-align:center}
+.wkmsg{padding:24px;text-align:center;font-size:16px;white-space:pre-wrap}
+.wkpaper{width:344mm;margin:12px auto;background:#fff;padding:8mm;box-sizing:content-box}
+.wksheet{width:344mm;color:#000;font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif}
+.wksheet + .wksheet{break-before:page;margin-top:8mm}
+.wksheet table{width:100%;border-collapse:collapse;table-layout:fixed;line-height:1.25}
+.wksheet th,.wksheet td{border:.35mm solid #222;padding:0;vertical-align:top;text-align:left;font-weight:400;background:#fff;color:#000}
+.wksheet .nm{border-right:1mm double #222}
+.wksheet thead .d th{height:17mm;padding:1mm 1.2mm;text-align:center;font-size:10.5pt}
+.wksheet thead th.ki{font-size:17pt;vertical-align:middle;width:25mm}
+.wksheet thead th.sat b{color:#1f5fbf}
+.wksheet thead th.off b,.wksheet thead .hol{color:#d0211c}
+.wksheet thead .hol{height:4mm;font-size:7.5pt;line-height:4mm;white-space:nowrap;overflow:hidden}
+.wksheet .nmc{position:relative;height:22.6mm;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.wksheet .h1st > *{border-top:.7mm solid #222}
+.wksheet .yasu{color:#d0211c;font-weight:700;padding:0 .7mm;background:#fff;position:relative}
+.wksheet .tenki{display:flex;margin-top:1mm;font-size:8pt;text-align:left}
+.wksheet .tenki span{flex:1}
+.wksheet tbody th{text-align:center;vertical-align:middle;font-size:12pt}
+/* マスは中身の量に関係なく、いつも同じ大きさ。左＝業者名、右＝現場 */
+.wksheet .wkc{height:22.6mm;overflow:hidden;position:relative;font-size:8.5pt;box-sizing:border-box;padding:.6mm 0}
+.wksheet .wkc::before,.wksheet .wksub::before{content:"";position:absolute;top:0;bottom:0;left:30%;border-left:.15mm solid #999}
+.wksheet .wksub{position:relative;display:flex;height:4.5mm;font-size:7pt;align-items:center}
+.wksheet .wksub span:first-child,.wksheet .wks > :first-child{width:30%;flex:none;box-sizing:border-box;padding:0 .7mm}
+.wksheet .wksub span:last-child,.wksheet .wks > :last-child{flex:1;min-width:0;padding:0 .7mm}
+.wksheet .wks{display:flex;overflow-wrap:anywhere}
+.wksheet .wks + .wks{margin-top:.5mm}
+.wksheet .wks .mt{font-size:.84em}
+.wksheet .wkc .over{position:absolute;right:0;bottom:0;background:#fff;color:#c0392b;font-size:6pt;padding:0 1mm}
+.wknote{background:#fff3f0;color:#a3341f;padding:10px;text-align:center;font-size:15px}
+@media print{
+  body.wkprint{background:#fff;margin:0;padding:0}
+  body.wkprint > *:not(.wkov){display:none !important}
+  body.wkprint .wkov{position:static;overflow:visible;background:#fff}
+  body.wkprint .wkbar,body.wkprint .wknote{display:none}
+  .wksheet + .wksheet{margin-top:0}
+  body.wkprint .wkpaper{zoom:1 !important;margin:0;padding:0}
+}
 </style>
 </head>
 <body>
@@ -367,8 +409,8 @@ details.howto li{margin:3px 0}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-28-a";   // 公開するたびに上げる（自動で最新にする目印）
-const APP_UPDATED = "2026-12-28 17:04";   // この版を公開した日時（印に出す）
+const APP_VERSION = "2026-12-28-b";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_UPDATED = "2026-12-28 17:30";   // この版を公開した日時（印に出す）
 let verState = "";
 let verCheckedAt = null;   // 最新かどうかを最後に確かめた時刻   // 画面の上の印（最新です／新しい版があります）。最初の表示より前に用意しておく
 let WORKERS = [
@@ -1242,7 +1284,123 @@ function renderMiru(){
   if (miruTab==="set") return renderSettings();
   renderDay();
 }
+// ===== B4の週間表（2026-12-28-b）：たて＝名前、横＝月〜日。紙の業務日報と同じ形。天気と温度は手書き用に空ける =====
+const KEY_KI = "nippo-test.ki.v1";   // 左上の「〇〇期」（このスマホ・パソコンに覚える）
+const getKi = () => { try { return localStorage.getItem(KEY_KI) || ""; } catch(e){ return ""; } };
+const dayOf = (s) => { const [y,m,d] = s.split("-").map(Number); return new Date(y, m-1, d); };
+const addDays = (s, n) => { const d = dayOf(s); d.setDate(d.getDate()+n); return ymd(d); };
+const mondayOf = (s) => addDays(s, -((dayOf(s).getDay()+6)%7));
+const KEY_WKNAMES = "nippo-test.wknames.v1";   // 週間表の名前の順番（このスマホ・パソコンに覚える。本物の名前はプログラムに書かない）
+const getWkNames = () => { try { return localStorage.getItem(KEY_WKNAMES) || ""; } catch(e){ return ""; } };
+// 日本の祝日の名前（祝日でなければ空）。毎年きまる日・ハッピーマンデー・春分秋分・振替休日・国民の休日
+function baseHoliday(s){
+  const [y,m,d] = s.split("-").map(Number), w = dayOf(s).getDay(), nth = Math.ceil(d/7);
+  const eq = (base) => Math.floor(base + 0.242194*(y-1980) - Math.floor((y-1980)/4));   // 春分・秋分（2099年まで）
+  const fix = {"1-1":"元日","2-11":"建国記念の日","2-23":"天皇誕生日","4-29":"昭和の日","5-3":"憲法記念日","5-4":"みどりの日","5-5":"こどもの日","8-11":"山の日","11-3":"文化の日","11-23":"勤労感謝の日"}[m+"-"+d];
+  if (fix) return fix;
+  if (w===1){ const h = {"1-2":"成人の日","7-3":"海の日","9-3":"敬老の日","10-2":"スポーツの日"}[m+"-"+nth]; if (h) return h; }
+  if (m===3 && d===eq(20.8431)) return "春分の日";
+  if (m===9 && d===eq(23.2488)) return "秋分の日";
+  return "";
+}
+function holidayName(s){
+  const h = baseHoliday(s); if (h) return h;
+  if (dayOf(s).getDay()===0) return "";
+  for (let p = addDays(s,-1); baseHoliday(p); p = addDays(p,-1)) if (dayOf(p).getDay()===0) return "振替休日";
+  return baseHoliday(addDays(s,-1)) && baseHoliday(addDays(s,1)) ? "国民の休日" : "";
+}
+const WK_ROWS = 9, WK_CREW = 5;   // 1枚の枠の数（紙と同じ）。上の5つ＝職人さん、下の4つ＝ヘルプの人
+// 順番が入っていればその順番（名字だけでOK）。なければマスターの順番。ほかにその週の日報がある人は、後ろに足す
+function weekNames(live, order, leaves){
+  const list = String(order||"").split(/[、,，\n]+/).map(x=>x.trim()).filter(Boolean);
+  const used = [...new Set([...live.map(r=>r.worker), ...leaves.map(l=>l.name)].filter(Boolean))];
+  if (!list.length){ const m = WORKERS.filter(w=>w.id.startsWith("n:")).map(w=>w.name); return [...m, ...used.filter(n=>!m.includes(n))].map(n=>({label:n, of:[n], help:!m.includes(n)})); }
+  const res = list.map(label=>({label, of:[]}));
+  used.forEach(n=>{ const hit = res.filter(x=>normQ(n).startsWith(normQ(x.label))).sort((a,b)=>b.label.length-a.label.length)[0];
+    if (hit) hit.of.push(n); else res.push({label:n, of:[n], help:true}); });
+  return res;
+}
+function weekSheets(from, rows, kiText, order, allLeaves){
+  const days = [0,1,2,3,4,5,6].map(i=>addDays(from,i));
+  const live = rows.filter(r=>!isOldFix(r.fix) && !r.test);
+  const leaves = (allLeaves||[]).filter(l=>!l.test);
+  const names = weekNames(live, order, leaves);
+  // お休み・遅刻などの連絡は赤い字で。ひとこと（理由）は紙に出さない
+  const yasumi = (n, d) => [...new Set(leaves.filter(l=>l.date===d && n.of.includes(l.name)).map(l=>nk(l.type)))].map(t=>el("div",{class:"yasu"}, t));
+  const crew = names.filter(n=>!n.help), help = names.filter(n=>n.help);
+  while (crew.length < WK_CREW) crew.push({label:"", of:[]});
+  names.splice(0, names.length, ...crew, ...help);
+  while (names.length % WK_ROWS) names.push({label:"", of:[], help:true});   // いつも9枠。入りきらない人数なら2枚目
+  const cell = (n, d) => el("td",{}, el("div",{class:"wkc","data-who":n.label,"data-day":d}, yasumi(n,d), live.filter(r=>r.date===d && n.of.includes(r.worker)).map(r=>el("div",{class:"wks"},
+    el("div",{}, nk(r.contractor)), el("div",{}, el("div",{}, r.site || "—"),
+      parseMatText(r.materials).map(m=>el("div",{class:"mt"}, [nk(m.name)||nk(m.cat), nk(m.spec), nk(m.qty) ? nk(m.qty)+nk(m.unit) : "", nk(m.works)].filter(Boolean).join(" "))))))));
+  const pages = [];
+  for (let i=0; i<names.length; i+=WK_ROWS) pages.push(el("div",{class:"wksheet"}, el("table",{},
+    el("thead",{}, el("tr",{class:"d"}, el("th",{class:"ki nm"}, kiText), days.map((d,k)=>el("th",{class:(k===6||holidayName(d))?"off":k===5?"sat":""},
+        el("b",{}, `${dayOf(d).getMonth()+1}月${dayOf(d).getDate()}日(${"月火水木金土日"[k]})`), el("div",{class:"hol"}, holidayName(d)),
+        el("div",{class:"tenki"}, el("span",{},"天気"), el("span",{},"温度"))))),
+      el("tr",{}, el("th",{class:"nm"}), days.map(()=>el("th",{}, el("div",{class:"wksub"}, el("span",{},"業者名"), el("span",{},"現場")))))),
+    el("tbody",{}, names.slice(i, i+WK_ROWS).map((n,k,a)=>el("tr",{class:n.help && k && !a[k-1].help ? "h1st" : ""}, el("th",{class:"nm"}, el("div",{class:"nmc"}, el("div",{}, n.label))), days.map(d=>cell(n,d))))))));
+  return pages;
+}
+function openWeek(date){
+  let from = mondayOf(date || ymd(new Date())), rows = [], leaves = [], leaveNG = false, turn = 0;
+  const page = el("style",{}, "@page{size:364mm 257mm;margin:10mm}");   // B4横（JIS）
+  const area = el("div",{}), label = el("b",{});
+  const printBtn = el("button",{type:"button",class:"btn main",disabled:true,onclick:()=>window.print()},"印刷・PDF（B4）");
+  const ki = el("input",{type:"text",value:getKi(),placeholder:"〇〇期","aria-label":"左上に出す期",maxlength:"8",
+    onchange:(e)=>{ try { localStorage.setItem(KEY_KI, e.target.value.trim()); } catch(x){} draw(); }});
+  const nm = el("input",{type:"text",value:getWkNames(),placeholder:"名前の順番（、で区切る）","aria-label":"名前の順番",style:"width:19em;max-width:92vw;text-align:left",
+    onchange:(e)=>{ try { localStorage.setItem(KEY_WKNAMES, e.target.value.trim()); } catch(x){} draw(); }});
+  const fitView = () => { const p = area.querySelector(".wkpaper"); if (p) p.style.zoom = Math.min(1, (ov.clientWidth-16) / (360*96/25.4)); };
+  const draw = () => {
+    const paper = el("div",{class:"wkpaper"}, weekSheets(from, rows, ki.value.trim(), nm.value, leaves));
+    area.replaceChildren(paper);
+    // マスの大きさは変えず、入らないマスだけ字を小さくする（5ptまで）。それでも入らなければ印をつけて知らせる
+    const over = [];
+    paper.querySelectorAll(".wkc").forEach(c=>{
+      let f = 8.5; while (c.scrollHeight > c.clientHeight && f > 5){ f -= .5; c.style.fontSize = f+"pt"; }
+      if (c.scrollHeight > c.clientHeight){ c.append(el("span",{class:"over"},"続きあり")); const d = dayOf(c.dataset.day); over.push(`${c.dataset.who} ${d.getMonth()+1}/${d.getDate()}`); }
+    });
+    if (over.length) area.prepend(el("div",{class:"wknote"}, `入りきらないマスがあります：${over.join("、")}（全部の中身は「日報」で見られます）`));
+    if (leaveNG) area.prepend(el("div",{class:"wknote"},"お休みの連絡を読みこめませんでした。「次の週」「前の週」でもどると、読みこみ直します。"));
+    fitView();
+  };
+  // お休みの連絡：受け口がまとめて返さない版なら、1日ずつ読む
+  const loadLeaves = async () => (await Promise.all([0,1,2,3,4,5,6].map(async i=>{
+    const r = await fetchWithTimeout(getEndpoint() + "?reports=1&date=" + addDays(from,i) + "&pass=" + encodeURIComponent(getPass()) + adminQ(), {method:"GET"}, 30000);
+    const j = await r.json(); if (!j || j.ok !== true) throw new Error("休み"); return j.leaves || []; }))).flat();
+  const load = async () => {
+    const my = ++turn; printBtn.disabled = true;
+    label.textContent = `${dayOf(from).getMonth()+1}/${dayOf(from).getDate()}〜${dayOf(addDays(from,6)).getMonth()+1}/${dayOf(addDays(from,6)).getDate()}`;
+    area.replaceChildren(el("div",{class:"wkmsg"},"読みこんでいます…"));
+    try {
+      const r = await fetchWithTimeout(getEndpoint() + "?range=1&from=" + from + "&to=" + addDays(from,6) + "&pass=" + encodeURIComponent(getPass()) + adminQ(), {method:"GET"}, 30000);
+      const j = await r.json();
+      if (my !== turn) return;
+      if (j && j.needPass){ close(); lockOut(); go("lock"); return; }
+      if (j && j.needAdmin){ close(); adminLost(); return; }
+      if (!j || j.ok !== true || !Array.isArray(j.rows)) throw new Error("返事の形");
+      let lv2 = j.leaves, ng = false;
+      if (!Array.isArray(lv2)){ try { lv2 = await loadLeaves(); } catch(e){ lv2 = []; ng = true; } if (my !== turn) return; }
+      rows = j.rows; leaves = lv2; leaveNG = ng; draw(); printBtn.disabled = false;
+    } catch(e){
+      if (my !== turn) return;
+      area.replaceChildren(el("div",{class:"wkmsg"},"読みこめませんでした。電波を確かめてください。\n"), el("div",{style:"text-align:center"}, el("button",{type:"button",class:"btn",onclick:load},"もう一度読みこむ")));
+    }
+  };
+  const move = (n) => { from = addDays(from, n); load(); };
+  const close = () => { turn++; ov.remove(); page.remove(); document.body.classList.remove("wkprint"); window.removeEventListener("resize", fitView); };
+  const ov = el("div",{class:"wkov"}, el("div",{class:"wkbar"},
+    el("button",{type:"button",class:"btn",onclick:close},"× 閉じる"),
+    el("button",{type:"button",class:"btn",onclick:()=>move(-7)},"◀ 前の週"), label,
+    el("button",{type:"button",class:"btn",onclick:()=>move(7)},"次の週 ▶"), ki, nm, printBtn), area);
+  document.head.append(page); document.body.append(ov); document.body.classList.add("wkprint");
+  window.addEventListener("resize", fitView);
+  load();
+}
 function renderDay(){
+  app.append(el("button",{type:"button",class:"btn wide",style:"margin-bottom:8px",onclick:()=>openWeek(miru.date)},"🖨 1週間の表を出す（B4）"));
   if (miru.reports === null && !miru.loading && !miru.error){ setTimeout(()=>loadReports(""),0); }
   const ds = miru.dates, k = ds.indexOf(miru.date);
   const sel = el("select",{onchange:(e)=>loadReports(e.target.value)}, ds.length ? ds.map(d=>el("option",{value:d}, fmtDate(d))) : el("option",{value:""},"まだ日報がありません"));
