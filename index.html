@@ -367,8 +367,8 @@ details.howto li{margin:3px 0}
    ============================================================ */
 
 // ---- 架空のマスター（本物の名前ではありません） ----
-const APP_VERSION = "2026-12-18-z10";   // 公開するたびに上げる（自動で最新にする目印）
-const APP_UPDATED = "2026-12-18 16:10";   // この版を公開した日時（印に出す）
+const APP_VERSION = "2026-12-28-a";   // 公開するたびに上げる（自動で最新にする目印）
+const APP_UPDATED = "2026-12-28 17:04";   // この版を公開した日時（印に出す）
 let verState = "";
 let verCheckedAt = null;   // 最新かどうかを最後に確かめた時刻   // 画面の上の印（最新です／新しい版があります）。最初の表示より前に用意しておく
 let WORKERS = [
@@ -1286,7 +1286,7 @@ function renderDay(){
           el("tr",{}, el("td",{},"現場"), el("td",{}, x.site||"—")),
           el("tr",{}, el("td",{},"人と時間"), el("td",{}, x.workers.map(w=>el("div",{}, `${w.name}　${w.start||"?"}〜${w.end||"?"}`)))),
           el("tr",{}, el("td",{},"材料"), el("td",{}, x.materials ? matCards([String(x.materials)]) : "なし")),
-          el("tr",{}, el("td",{},"写真"), el("td",{}, Number(x.photos) ? `${x.photos}枚（まだ届きません）` : "なし")),
+          el("tr",{}, el("td",{},"写真"), el("td",{}, sitePhotoCell(x))),
           ...docRows(x.docs))));
     });
     card.append(el("div",{class:"small",style:"margin-top:6px"}, `連絡事項：${r.notes||"なし"}`));
@@ -1296,6 +1296,13 @@ function renderDay(){
   app.append(el("button",{class:"btn wide",style:"margin-top:10px",onclick:()=>loadReports(miru.date)},"↻ 最新にする"));
 }
 // 担当者の画面：その現場の「買った材料」「納品書」。写真ボタンを押すと大きく出る
+function sitePhotoCell(x){
+  const d = (x.docs||[]).find(t=>t.type==="現場写真"), n = Number(x.photos)||0;
+  if (!d) return n ? `${n}枚（会社には届いていません）` : "なし";
+  const ids = d.ids||[], rest = (Number(d.total)||0) - ids.length;
+  return [...ids.map((id,k)=>el("button",{type:"button",class:"docbtn",onclick:()=>viewDocPhoto(id)}, `📷 写真${k+1}`)),
+    rest > 0 ? el("span",{class:"small"}, `（あと${rest}枚 送信待ち）`) : null];
+}
 function docRows(docs){
   docs = docs || [];
   const btns = (d, label) => [
@@ -2028,20 +2035,21 @@ function upCount(){ return Object.keys(loadAll(KEY_UPLOADS)).length; }
 function upStatusText(){
   const n = upCount();
   if (!n) return "";
-  if (uploading) return `領収書・納品書の写真を会社に送っています…（のこり ${n}枚）`;
+  if (uploading) return `写真を会社に送っています…（のこり ${n}枚）`;
   return `まだ会社に届いていない写真が ${n}枚あります。` + (upError ? `（${upError}）` : "");
 }
 function refreshUpBox(){
   document.querySelectorAll("[data-upbox]").forEach(b => {
-    const t = upStatusText();
+    const t = upStatusText() || (b.dataset.done ? "✓ 写真も全部、会社に届きました。この画面を閉じて大丈夫です。" : "");
     b.style.display = t ? "" : "none";
     b.querySelector("[data-uptext]").textContent = t || "";
-    const btn = b.querySelector("button"); if (btn) btn.style.display = (uploading || !t) ? "none" : "";
+    const btn = b.querySelector("button"); if (btn) btn.style.display = (uploading || !upCount()) ? "none" : "";
   });
 }
-function upBox(){
+function upBox(showDone){
   const b = el("div",{class:"upbox","data-upbox":"1"}, el("div",{"data-uptext":"1"}),
     el("button",{class:"btn wide",style:"margin-top:6px",onclick:()=>runUploads()},"いま送る"));
+  if (showDone) b.dataset.done = "1";   // 送った直後の画面だけ、終わったら「届きました」と出す
   setTimeout(refreshUpBox, 0);
   return b;
 }
@@ -2060,12 +2068,12 @@ async function runUploads(){
         body: JSON.stringify({kind:"photo", pass:getPass(), requestId:u.req, key:u.key, idx:u.idx, label:u.label, data})}, 60000);
       const j = await r.json();
       if (j && j.needPass){ upError = "合言葉がちがいます"; break; }
-      if (!j || j.ok !== true) throw new Error((j && j.error) || "返事がおかしい");
+      if (!j || j.ok !== true) throw Object.assign(new Error((j && j.error) || "返事がおかしい"), {fromServer:true});
       const q = loadAll(KEY_UPLOADS); delete q[k]; saveAll(KEY_UPLOADS, q);
       delPhoto(u.photo); photoURLs.delete(u.photo);
       refreshUpBox();
     } catch(e){
-      upError = e.name === "AbortError" ? "時間切れ。電波のよい所で「いま送る」" : /データの形/.test(String(e.message)) ? "受け口が古い版です。担当者に連絡してください" : "送れませんでした。電波のよい所で「いま送る」";
+      upError = e.name === "AbortError" ? "時間切れ。電波のよい所で「いま送る」" : /データの形/.test(String(e.message)) ? "受け口が古い版です。担当者に連絡してください" : e.fromServer ? "会社側で保存できませんでした。担当者に見せてください：" + e.message : "送れませんでした。電波のよい所で「いま送る」";
       break;
     }
   }
@@ -2201,6 +2209,9 @@ function buildPayload(d){
       store:(b.store||"").trim(), item:(b.item||"").trim(), qty:String(b.qty||""), unit:b.unit||"", amount:String(b.amount||""), pay:payText(b), memo:(b.memo||"").trim(), photos:b.photos.length}));
     (a.dns||[]).filter(dnHas).forEach(n=>docs.push({key:n.id, type:"納品書", siteNo:i+1, contractor:ctr, site:a.site,
       store:"", item:"", qty:"", unit:"", amount:"", pay:"", memo:(n.memo||"").trim(), photos:n.photos.length}));
+    // 現場の写真：1現場で1行
+    if ((a.photos||[]).length) docs.push({key:a.id, type:"現場写真", siteNo:i+1, contractor:ctr, site:a.site,
+      store:"", item:"", qty:"", unit:"", amount:"", pay:"", memo:"", photos:a.photos.length});
   });
   return {requestId:d.requestId, date:d.date, rep:workerName(d.rep)+(d.proxy?"（代理）":""), docs, device:getOwner() ? getOwner()+"さんのスマホ" : "", notes:d.notes, rows, mats, pass:getPass(),
           corrects:d.corrects||"", correctsReceipt:d.correctsReceipt||"", test: isAdmin()};
@@ -2244,13 +2255,14 @@ async function send(){
   if (cur.corrects && sent[cur.corrects]) sent[cur.corrects].fixedBy = receipt;   // 前の日報に「訂正ずみ」の印
   saveAll(KEY_SENT, sent);   // 履歴の保存に失敗しても、送信そのものは届いている
 
-  // 領収書・納品書の写真は、届いた日報のあとに1枚ずつ送る（送れるまでスマホに残す）
+  // 写真（現場・領収書・納品書）は、届いた日報のあとに1枚ずつ送る（送れるまでスマホに残す）
   const keep = new Set();
   if (toSheet){
     const q = loadAll(KEY_UPLOADS);
     cur.activities.forEach(a=>{
       (a.buys||[]).filter(buyHas).forEach(b=>b.photos.forEach((p,k)=>{ q[`${cur.requestId}:${b.id}:${k+1}`] = {req:cur.requestId, key:b.id, idx:k+1, photo:p.id, label:"領収書", at:Date.now()}; keep.add(p.id); }));
       (a.dns||[]).filter(dnHas).forEach(n=>n.photos.forEach((p,k)=>{ q[`${cur.requestId}:${n.id}:${k+1}`] = {req:cur.requestId, key:n.id, idx:k+1, photo:p.id, label:"納品書", at:Date.now()}; keep.add(p.id); }));
+      (a.photos||[]).forEach((p,k)=>{ q[`${cur.requestId}:${a.id}:${k+1}`] = {req:cur.requestId, key:a.id, idx:k+1, photo:p.id, label:"現場写真", at:Date.now()}; keep.add(p.id); });
     });
     saveAll(KEY_UPLOADS, q);
   }
@@ -2261,13 +2273,13 @@ async function send(){
   cur = null;
   screen = "done";
   app.replaceChildren(
-    el("div",{class:"banner"}, toSheet ? "スプレッドシートに届きました。現場の写真はまだ送っていません（領収書・納品書は送ります）。" : "これは試作品です。どこにも届いていません（模擬送信）。"),
-    keep.size ? upBox() : null,
+    el("div",{class:"banner"}, toSheet ? "スプレッドシートに届きました。" + (keep.size ? "写真はこのあと1枚ずつ送ります。送り終わるまで、この画面のままお待ちください。" : "") + "" : "これは試作品です。どこにも届いていません（模擬送信）。"),
+    ...(keep.size ? [upBox(true)] : []),
     el("div",{class:"card",style:"text-align:center"},
       el("h1",{}, toSheet ? "スプレッドシートに届きました" : "送信できました（模擬）"),
       el("div",{class:"small"},"受付番号"),
       el("div",{class:"receipt"}, receipt),
-      el("div",{class:"small"},"下書きはこのスマホから消えました。「履歴」タブで見られます。")),
+      el("div",{class:"small"},"下書きはこのスマホから消えました。「送信履歴」で見られます。")),
     el("button",{class:"btn main wide",onclick:()=>{tab="nippo"; go("home");}},"はじめの画面へ"));
   renderBar();
   if (keep.size) runUploads();
